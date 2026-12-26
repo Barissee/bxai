@@ -1,0 +1,20 @@
+node_modules/
+# Zugangsdaten: nie einchecken
+.env
+.env.*
+!.env.example
+*.env
+.tv-session.json
+# Daten der Nutzer und gesammelte Kurse
+acc_data/
+opt_data/
+candle_data/
+.userdata*/
+.logo-cache/
+.options-cache/
+web/test/feiertag.json
+# nicht Teil des Projekts
+/elliott/
+.engine-build/
+*.log
+*.log.*

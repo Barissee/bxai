@@ -1,0 +1,137 @@
+/* =====================================================================================
+   Gilt in beiden Designs (Apple und Klassisch, siehe js/design.js) und wird nach apple.css geladen:
+   die Töne --ios-… (auch von apple.css benutzt) und die Finger-Bedienung für Handy und iPad.
+   Reines Aussehen des Apple-Designs gehört nach apple.css.
+   ===================================================================================== */
+
+/* ------------------------------------------------------------ Töne (Flächen, Trennlinien, Glas) */
+/* Hell (iOS: systemBackground, secondarySystemGroupedBackground, systemGray …) */
+:root {
+  --ios-fill: rgb(118 118 128 / .12); --ios-fill2: rgb(118 118 128 / .2);
+  --ios-sep: rgb(60 60 67 / .2);
+  --ios-glass: rgb(255 255 255 / .74); --ios-glass-strong: rgb(250 250 252 / .9); --ios-glass-brd: rgb(0 0 0 / .07);
+  --ios-glass-shadow: 0 10px 34px rgb(0 0 0 / .14), 0 1px 3px rgb(0 0 0 / .06);
+  --ios-thumb: #ffffff; --ios-grabber: rgb(60 60 67 / .3);
+  --ios-green: #089981; --ios-red: #f23645; --ios-orange: #ff9800; --ios-blue: #2962ff; --ios-purple: #9c27b0;
+  --ios-green-text: #089981; --ios-red-text: #f23645;
+  --ios-tab-tint: #2962ff;
+  --ios-ease: cubic-bezier(.32, .72, 0, 1);
+}
+/* Dunkel (iOS: systemBackground #000, secondarySystemBackground #1C1C1E, tertiary #2C2C2E …) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ios-fill: rgb(118 118 128 / .24); --ios-fill2: rgb(118 118 128 / .34);
+    --ios-sep: rgb(84 84 88 / .6);
+    --ios-glass: rgb(37 37 40 / .7); --ios-glass-strong: rgb(40 40 44 / .9); --ios-glass-brd: rgb(255 255 255 / .1);
+    --ios-glass-shadow: 0 10px 34px rgb(0 0 0 / .5), 0 1px 3px rgb(0 0 0 / .3);
+    --ios-thumb: #636366; --ios-grabber: rgb(235 235 245 / .3);
+    --ios-green: #089981; --ios-red: #f23645; --ios-orange: #ff9800; --ios-blue: #2962ff; --ios-purple: #9c27b0;
+    --ios-green-text: #089981; --ios-red-text: #f23645;
+    --ios-tab-tint: #d1d4dc;
+  }
+}
+:root[data-theme="dark"] {
+  --ios-fill: rgb(118 118 128 / .24); --ios-fill2: rgb(118 118 128 / .34);
+  --ios-sep: rgb(84 84 88 / .6);
+  --ios-glass: rgb(37 37 40 / .7); --ios-glass-strong: rgb(40 40 44 / .9); --ios-glass-brd: rgb(255 255 255 / .1);
+  --ios-glass-shadow: 0 10px 34px rgb(0 0 0 / .5), 0 1px 3px rgb(0 0 0 / .3);
+  --ios-thumb: #636366; --ios-grabber: rgb(235 235 245 / .3);
+  --ios-green: #089981; --ios-red: #f23645; --ios-orange: #ff9800; --ios-blue: #2962ff; --ios-purple: #9c27b0;
+  --ios-green-text: #089981; --ios-red-text: #f23645;
+  --ios-tab-tint: #d1d4dc;
+}
+
+/* =====================================================================================
+   Gefühl wie eine native iOS-App (Handy und iPad mit Finger)
+   - Blätter gleiten mit der iOS-Kurve hinein UND wieder hinaus (bisher verschwanden sie schlagartig):
+     beim Schließen läuft transform bis unten, erst danach wird display: none (allow-discrete, Safari ≥ 17.4).
+   - Kein Mitfedern der ganzen Seite, Scrollflächen geben das Nachfedern nicht an die Eltern weiter.
+   - Keine Textauswahl/Lupe/Vorschau beim langen Drücken auf Bedienelementen (Eingabefelder ausgenommen),
+     kein grauer Tipp-Blitz, kein Doppeltipp-Zoom.
+   - Sichtbares Drücken (wie UIKit) auf Zeilen, Karten und Knöpfen.
+   - „Bewegung reduzieren“ in iOS wird beachtet.
+   ===================================================================================== */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) and (min-height: 500px) {
+  html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  :where(*) { overscroll-behavior: contain; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea, select, [contenteditable], [contenteditable] * { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  button, a, [role="button"], .wl li { touch-action: manipulation; }
+
+  /* Blätter: hinein und hinaus mit derselben Feder */
+  .m-dsheet, .m-hsheet, .m-qsheet, .m-msheet {
+    animation-duration: .46s; animation-timing-function: var(--ios-ease);
+    transition: height .34s var(--ios-ease), transform .34s var(--ios-ease), display .34s allow-discrete;
+  }
+  .m-dsheet[hidden], .m-hsheet[hidden], .m-qsheet[hidden], .m-msheet[hidden] { transform: translateY(105%); pointer-events: none; }
+  .m-drag, .m-drag.m-qsheet, .m-drag.m-dsheet, .m-drag.m-hsheet { transition: none !important; }
+  .m-dragging { will-change: transform; }
+
+  /* Drücken sichtbar machen (schnell rein, weich raus) */
+  .wl li[data-symbol]:active { background: var(--ios-fill); transition-duration: 0s; }
+  .m-qflash:active, .m-qnews a:active, .m-dtmain:active, .m-dopt:active { opacity: .6; transition: opacity 0s; }
+  .m-qflash, .m-qnews a, .m-dtmain, .m-dopt { transition: opacity .25s ease-out; }
+  .mtabs button:active svg { transform: scale(.88); }
+  .mtabs button svg { transition: transform .2s var(--ios-ease); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* ------------------------------------------------------------ iOS-Extras (Handy, Tablet mit Finger) */
+.m-ptr { display: none; } /* Kreisel nur mit Finger (PC: Maus, kein Ziehen) */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) and (min-height: 500px) {
+  /* Ziehen zum Aktualisieren: Kreisel über der Liste */
+  .m-ptr { display: block; position: absolute; left: 50%; z-index: 2; width: 26px; height: 26px; margin-left: -13px; color: var(--muted);
+    opacity: 0; transform: translateY(-34px); pointer-events: none; }
+  .m-ptr.ready { color: var(--text); }
+  .m-ptr.spin svg { animation: m-ptr-spin .8s steps(8) infinite; }
+  @keyframes m-ptr-spin { to { transform: rotate(360deg); } }
+
+  /* Großer Titel → klein in der Kopfzeile: Chips klappen weg, Listenname ersetzt das Logo */
+  .m-wlchips { max-height: 80px; transition: max-height .32s var(--ios-ease), opacity .2s, padding .32s var(--ios-ease); }
+  .panel.m-collapsed .m-wlchips { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+  .m-wlhead .brand-text { position: relative; display: grid; place-items: center; }
+  .m-wlhead .brand-text > * { grid-area: 1 / 1; transition: opacity .22s, transform .32s var(--ios-ease); }
+  .m-wlnav { opacity: 0; transform: translateY(6px); font-size: 17px; font-weight: 600; max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel.m-collapsed .m-wlnav { opacity: 1; transform: none; }
+  .panel.m-collapsed .m-wlhead .bx-word { opacity: 0; transform: translateY(-6px); }
+  .m-wlhead { transition: box-shadow .2s; }
+  .panel.m-collapsed .m-wlhead { box-shadow: 0 .5px 0 var(--ios-sep); }
+
+  /* Kontextmenü (langes Drücken) */
+  .m-ctx { position: fixed; inset: 0; z-index: 400; background: rgb(0 0 0 / 0); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0);
+    transition: background .28s, backdrop-filter .28s, -webkit-backdrop-filter .28s; }
+  .m-ctx.in { background: rgb(0 0 0 / .28); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+  .m-ctx.out { transition-duration: .22s; }
+  .m-ctx-wrap { position: fixed; margin: 0 !important; padding: 0 !important; overflow: visible !important; height: auto !important; list-style: none; z-index: 1; }
+  .m-ctx-row { margin: 0 !important; border-radius: 16px !important; background: var(--panel) !important;
+    box-shadow: 0 14px 40px rgb(0 0 0 / .35); transition: transform .32s var(--ios-ease), opacity .22s; }
+  .m-ctx.in .m-ctx-row { transform: scale(1.03) !important; }
+  .m-ctx.out .m-ctx-row { opacity: 0; }
+  .m-ctx-row .sw-acts, .m-ctx-row .rm { display: none !important; }
+  .m-ctx-menu { position: fixed; min-width: 230px; max-width: min(300px, calc(100vw - 24px)); max-height: 62vh; overflow-y: auto; padding: 6px 0; border-radius: 14px;
+    background: var(--ios-glass-strong); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+    box-shadow: 0 16px 48px rgb(0 0 0 / .3); opacity: 0; transform: scale(.6); transition: transform .38s var(--ios-ease), opacity .2s; }
+  .m-ctx.in .m-ctx-menu { opacity: 1; transform: none; }
+  .m-ctx.out .m-ctx-menu { opacity: 0; transform: scale(.85); }
+  .m-ctx-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 16px;
+    border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; text-align: left; cursor: pointer; }
+  .m-ctx-menu button + button { box-shadow: inset 0 .5px 0 var(--ios-sep); }
+  .m-ctx-menu button:active { background: var(--ios-fill2); }
+  .m-ctx-menu button:disabled { opacity: .4; }
+  .m-ctx-menu button.danger { color: var(--ios-red); }
+  .m-ctx-sep { height: 8px; background: rgb(0 0 0 / .08); }
+  .m-ctx-head { padding: 8px 16px 4px; color: var(--muted); font-size: 13px; }
+  .m-ctx-head + button { box-shadow: none !important; }
+  @media (prefers-color-scheme: dark) { .m-ctx-sep { background: rgb(0 0 0 / .3); } }
+
+  /* Vom Rand wischen: das Blatt bekommt links einen Schatten, wie eine Seite in iOS */
+  .m-edge { box-shadow: -10px 0 30px rgb(0 0 0 / .35) !important; will-change: transform; }
+
+  /* Teilen im Kursblatt */
+  .m-qshare { display: grid; place-items: center; color: var(--text); }
+}
+/* Übergang zum Chart (View Transitions, Safari ≥ 18): iOS-Feder statt linearer Überblendung */
+::view-transition-group(*) { animation-duration: .42s; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }

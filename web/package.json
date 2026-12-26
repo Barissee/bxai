@@ -1,0 +1,19 @@
+{
+  "name": "bxai",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Eigener Chart (public/js/bxchart) mit TradingView-Daten",
+  "scripts": {
+    "start": "node setup.js && node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@mathieuc/tradingview": "^4.1.2",
+    "esbuild": "^0.28.2",
+    "ws": "^8.23.0"
+  }
+}

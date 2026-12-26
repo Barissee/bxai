@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <!-- Handy: vom Home-Bildschirm aus im Vollbild wie eine App -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="bxai.one">
+  <title>bxai.one</title>
+  <!-- Web-App: installierbar, eigenes Fenster und Icon -->
+  <link rel="manifest" href="/manifest.webmanifest?v=2">
+  <link rel="icon" href="/favicon.png?v=2" type="image/png">
+  <link rel="apple-touch-icon" href="/icon-192.png?v=2">
+  <!-- Startbild vom Home-Bildschirm (iOS): das Logo von vorn auf Schwarz, wie das erste Bild des Startbildschirms.
+       Erzeugt für alle aktuellen iPhones und iPads im Hochformat; greift erst, wenn die App neu zum Home-Bildschirm hinzugefügt wird. -->
+  <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1320x2868.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1206x2622.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1290x2796.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1179x2556.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1260x2736.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1284x2778.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1170x2532.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1125x2436.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/startup-1242x2688.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-828x1792.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-750x1334.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-2048x2732.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-2064x2752.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-1668x2388.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-1668x2420.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-1640x2360.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-1620x2160.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/startup-1488x2266.png">
+  <meta name="theme-color" content="#000000">
+  <meta name="application-name" content="bxai.one">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="apple.css" id="appleCss"> <!-- Apple-Design; am PC und iPad abschaltbar (js/design.js) -->
+  <link rel="stylesheet" href="touch.css"> <!-- Finger-Bedienung, gilt in beiden Designs -->
+  <script src="js/design.js"></script> <!-- gewähltes Design vor dem ersten Bild einschalten -->
+  <!-- als eigene Datei: die Sicherheitsregel (Content-Security-Policy) erlaubt keine Skripte direkt in der Seite -->
+  <script src="js/sw-register.js"></script>
+</head>
+<body>
+  <!-- ============================================================ Startbildschirm (Intro + Laden) -->
+  <div class="splash" id="splash" role="status" aria-label="bxai.one is loading">
+    <pre class="splash-term" id="splashTerm"></pre>
+  </div>
+  <script src="js/splash.js"></script>
+
+  <div class="app" id="app">
+    <!-- ============================================================ Kopfleiste -->
+    <header class="topbar">
+      <div class="brand" title="bxai.one">
+        <span class="bx-word"><b>bx</b><i>ai</i><small>.one</small></span>
+      </div>
+
+      <div class="symbol-pill">
+        <button class="symbol-btn" id="symbolBtn" title="Symbol suchen (einfach lostippen)">
+          <span id="symbolName">–</span>
+        </button>
+        <button class="sym-ico" id="symMenuBtn" type="button" title="Elliott und Märkte" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 3v3M8 17v4M16 5v4M16 15v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="5.5" y="6" width="5" height="11" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13.5" y="9" width="5" height="6" rx="1" fill="currentColor"/></svg>
+        </button>
+        <div class="popover sym-menu" id="symMenu" hidden>
+        <div class="split-btn">
+          <button class="text-btn" id="elliottBtn" title="Elliott-Wellen automatisch analysieren (ein/aus)">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 19l4-8 3 4 5-11 3 7 2-3 3 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Elliott</span>
+          </button>
+          <button class="icon-btn caret" id="elliottMenuBtn" title="Elliott-Analyse: Kerzenanzahl wählen" aria-haspopup="true" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <button class="text-btn" id="marketsBtn" title="Märkte: Screener, Heatmap, Research, Kalender">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="3.5" width="10" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="15.5" y="3.5" width="5" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="14.5" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="11.5" y="14.5" width="9" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+          <span data-i18n>Märkte</span>
+        </button>
+        </div>
+      </div>
+      <div class="popover elliott-panel" id="elliottPanel" hidden></div>
+      <button class="icon-btn round-btn" id="compareBtn" title="Kurse überlagern: anderes Symbol oder andere Zeiteinheit">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+
+      <span class="sep"></span>
+      <div class="tf-group" id="timeframes"></div>
+      <span class="sep"></span>
+
+      <div class="menu-wrap">
+        <button class="icon-btn" id="chartTypeBtn" title="Charttyp"></button>
+        <div class="menu" id="chartTypeMenu" hidden></div>
+      </div>
+      <span class="sep"></span>
+      <button class="text-btn" id="indicatorsBtn" title="Indikatoren">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 18c3-9 5-9 7-4s4 5 6-3 3-6 5-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span data-i18n>Indikatoren</span>
+      </button>
+      <button class="icon-btn" id="layoutBtn" title="Chart-Layout: mehrere Charts nebeneinander"></button>
+
+      <span class="sep"></span>
+      <button class="text-btn" id="replayBtn" title="Bar-Replay: Vergangenheit Kerze für Kerze abspielen">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M8 6l11 6-11 6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span data-i18n>Replay</span>
+      </button>
+      <button class="text-btn" id="tradeBtn" title="Paper Trading: mit Spielgeld handeln">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="4.5" y="8" width="5" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14.5" y="6" width="5" height="7" rx="1" fill="currentColor"/></svg>
+        <span data-i18n>Paper Trading</span>
+      </button>
+      <span class="sep"></span>
+      <button class="icon-btn" id="undoBtn" title="Rückgängig (Strg+Z)"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="icon-btn" id="redoBtn" title="Wiederholen (Strg+Y)"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+
+      <!-- nur Handy: Zeichenwerkzeuge ein/aus und Menü mit den ausgeblendeten Chart-Funktionen -->
+      <button class="icon-btn m-only" id="mDrawBtn" title="Zeichenwerkzeuge"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
+      <button class="icon-btn m-only" id="mMoreBtn" title="Mehr"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="19" r="1.8" fill="currentColor"/></svg></button>
+
+      <div class="topbar-right">
+        <button class="bars-count" id="barsCount" type="button" hidden></button>
+        <span class="acct" id="acct" hidden></span>
+        <span class="conn" id="conn" title="Verbindung">●</span>
+        <button class="icon-btn al-btn" id="alertBtn" title="Kursalarme"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0112 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2.2 2.2 0 004 0"/></svg></button>
+        <button class="icon-btn" id="userBtn" title="Konto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0115 0" stroke-linecap="round"/></svg></button>
+        <div class="menu" id="userMenu" hidden></div>
+        <button class="icon-btn lang-btn" id="langBtn" title="Sprache / Language"></button>
+        <div class="menu" id="langMenu" hidden></div>
+        <button class="icon-btn" id="chartSettingsBtn" title="Chart-Einstellungen: Kerzen, Handelszeit, Hintergrund, Zeitzone …"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M19.27 9.79L21.77 9.86L21.77 14.14L19.27 14.21A7.6 7.6 0 0 1 18.70 15.58L20.42 17.39L17.39 20.42L15.58 18.70A7.6 7.6 0 0 1 14.21 19.27L14.14 21.77L9.86 21.77L9.79 19.27A7.6 7.6 0 0 1 8.42 18.70L6.61 20.42L3.58 17.39L5.30 15.58A7.6 7.6 0 0 1 4.73 14.21L2.23 14.14L2.23 9.86L4.73 9.79A7.6 7.6 0 0 1 5.30 8.42L3.58 6.61L6.61 3.58L8.42 5.30A7.6 7.6 0 0 1 9.79 4.73L9.86 2.23L14.14 2.23L14.21 4.73A7.6 7.6 0 0 1 15.58 5.30L17.39 3.58L20.42 6.61L18.70 8.42A7.6 7.6 0 0 1 19.27 9.79Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
+        <button class="icon-btn" id="themeBtn" title="Hell / Dunkel"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+        <button class="icon-btn" id="designBtn" title="Design wechseln"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 100 17c1.3 0 2-.9 2-1.9 0-1.3-1-1.6-1-2.7 0-.9.7-1.6 1.7-1.6h2.1c2.1 0 3.7-1.5 3.7-3.6 0-4-3.8-7.2-8.5-7.2z"/><g fill="currentColor" stroke="none"><circle cx="7.6" cy="12" r="1.25"/><circle cx="9.7" cy="8" r="1.25"/><circle cx="14.3" cy="8" r="1.25"/></g></svg></button>
+        <button class="icon-btn" id="shotBtn" title="Screenshot speichern"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+        <button class="icon-btn" id="fullBtn" title="Vollbild"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        <button class="icon-btn" id="panelBtn" title="Watchlist ein/aus"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="3.5" y="4.5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14.5 4.5v15" stroke="currentColor" stroke-width="1.8"/></svg></button>
+      </div>
+    </header>
+
+    <!-- ============================================================ Werkzeuge -->
+    <nav class="toolbar" id="toolbar" aria-label="Zeichenwerkzeuge"></nav>
+
+    <!-- ============================================================ Chart -->
+    <div class="chart-grid" id="chartGrid" data-layout="1">
+    <main class="chart-area">
+      <div id="chart" class="chart"></div>
+      <div id="legends" class="legends"></div>
+      <div id="selBar" class="sel-bar" hidden></div>
+      <div id="replayCut" class="replay-cut" hidden></div>
+      <div id="replayBar" class="replay-bar" hidden></div>
+      <input id="textInput" class="text-input" hidden>
+      <div id="message" class="message" hidden></div>
+    </main>
+    </div>
+
+    <!-- ============================================================ Märkte -->
+    <section class="hub" id="hub" hidden>
+      <div class="hub-top"><div class="hub-tabs td-tabs" id="hubTabs" role="tablist"></div><button class="icon-btn small" id="hubClose" title="Schließen (Esc)">✕</button></div>
+      <div class="hub-body" id="hubBody"></div>
+    </section>
+
+    <!-- ============================================================ Paper Trading -->
+    <section class="trade-panel" id="tradePanel" hidden></section>
+
+    <!-- ============================================================ Watchlist -->
+    <aside class="panel" id="panel">
+      <div class="panel-resizer" id="panelResizer" title="Ziehen: Breite der Watchlist ändern · Doppelklick: Standardbreite"></div>
+      <div class="panel-head">
+        <button class="wl-name" id="wlName" title="Listen wechseln, anlegen, umbenennen">
+          <span id="wlTitle">Watchlist</span>
+          <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <input class="wl-rename" id="wlRename" maxlength="40" hidden>
+        <span class="wl-head-acts">
+          <button class="icon-btn small" id="wlAdd" title="Symbol hinzufügen"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+          <button class="icon-btn small" id="wlWide" title="Breite Ansicht"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+          <button class="icon-btn small" id="wlMore" title="Weitere Funktionen"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg></button>
+        </span>
+      </div>
+      <div class="wl-cols" id="wlCols">
+        <button data-sort="sym" data-i18n>Symbol</button><button data-sort="lp" data-i18n>Letzter</button><button data-sort="ch" data-i18n>Änd.</button><button data-sort="chp" data-i18n>Änd.%</button>
+      </div>
+      <ul class="wl" id="watchlist"></ul>
+      <section class="details" id="details"></section>
+      <div class="wl-foot" id="wlFoot"></div>
+    </aside>
+
+    <!-- ============================================================ Handy: Tab-Leiste unten -->
+    <nav class="mtabs" id="mTabs" aria-label="Navigation">
+      <button type="button" data-tab="watchlist"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span data-i18n>Watchlist</span></button>
+      <button type="button" data-tab="chart"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 17l5-6 4 3 4-7 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 21h18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span data-i18n>Chart</span></button>
+      <button type="button" data-tab="markets"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3.5" y="3.5" width="10" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="15.5" y="3.5" width="5" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.5" y="14.5" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="11.5" y="14.5" width="9" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span data-i18n>Märkte</span></button>
+      <button type="button" data-tab="trade"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 15.5l4.5-5 4 4 4.5-6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 19.5l4-4.5 2 2 3.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n>Trading</span></button>
+    </nav>
+  </div>
+
+  <!-- ============================================================ Dialoge -->
+  <div class="backdrop" id="searchDialog" hidden>
+    <div class="dialog search-dialog" role="dialog" aria-label="Symbolsuche">
+      <div class="dialog-head">
+        <span id="searchTitle" data-i18n>Symbolsuche</span>
+        <button class="icon-btn small" data-close title="Schließen">✕</button>
+      </div>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="Symbol oder Name, z. B. AAPL, Bitcoin, DAX">
+      </div>
+      <div class="chips" id="searchTypes">
+        <button data-type="" class="active" data-i18n>Alle</button>
+        <button data-type="stock" data-i18n>Aktien</button>
+        <button data-type="crypto" data-i18n>Krypto</button>
+        <button data-type="forex" data-i18n>Forex</button>
+        <button data-type="index" data-i18n>Indizes</button>
+        <button data-type="futures" data-i18n>Futures</button>
+        <button data-type="cfd" data-i18n>CFD</button>
+        <button data-type="fund" data-i18n>Fonds</button>
+      </div>
+      <ul class="search-results" id="searchResults"></ul>
+    </div>
+  </div>
+
+  <div class="backdrop" id="indDialog" hidden>
+    <div class="dialog ind-dialog" role="dialog" aria-label="Indikatoren">
+      <div class="dialog-head">
+        <span data-i18n>Indikatoren</span>
+        <button class="icon-btn small" data-close title="Schließen">✕</button>
+      </div>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="indSearch" type="text" autocomplete="off" placeholder="Suchen">
+      </div>
+      <ul class="ind-list" id="indList"></ul>
+    </div>
+  </div>
+
+  <div class="backdrop" id="tabDialog" hidden>
+    <div class="dialog td-dialog" role="dialog" aria-label="Einstellungen">
+      <div class="dialog-head">
+        <span id="tabTitle"></span>
+        <button class="icon-btn small" data-close title="Schließen">✕</button>
+      </div>
+      <form id="tabForm" class="td-form"></form>
+    </div>
+  </div>
+  <div class="backdrop" id="settingsDialog" hidden>
+    <div class="dialog settings-dialog" role="dialog" aria-label="Einstellungen">
+      <div class="dialog-head">
+        <span id="settingsTitle" data-i18n>Einstellungen</span>
+        <button class="icon-btn small" data-close title="Schließen">✕</button>
+      </div>
+      <form id="settingsForm" class="settings-form"></form>
+    </div>
+  </div>
+
+  <script type="module" src="js/boot.js"></script>
+</body>
+</html>
