@@ -3,7 +3,7 @@
 //
 // Eigene Erkennung einbauen: ein ES-Modul schreiben und seinen Pfad in FV_ELLIOTT_ENGINE eintragen. Es exportiert
 //   export async function analyze(bars, { levels, patterns, fixed }) { return { pattern } }
-// bars: [{ time (Unix-Sekunden), open, high, low, close }]; das Ergebnis beschreibt README.md („Elliott-Erkennung“).
+// bars: [{ time (Unix-Sekunden), open, high, low, close }]; das Ergebnis beschreibt README.md („Elliott wave engine“).
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
