@@ -1,4 +1,4 @@
-# bxai
+# https://bxai.one/
 
 **A free, open-source alternative to TradingView that you run yourself.**
 
