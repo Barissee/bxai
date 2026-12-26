@@ -87,7 +87,7 @@ ersten Abruf von TradingView und speichert sie in `.logo-cache/` (`GET /logo/<id
 Buchstabenkreis.
 
 **Sprache:** Knopf „DE/EN“ oben rechts schaltet zwischen Deutsch und Englisch um (Texte, Menüs, Werkzeuge,
-Indikatoren, Zahlen- und Datumsformat). Standard ist Deutsch. Übersetzungen stehen in `public/js/i18n.js`:
+Indikatoren, Zahlen- und Datumsformat). Standard ist Englisch, bei deutscher Zeitzone Deutsch. Übersetzungen stehen in `public/js/i18n.js`:
 im Code steht der deutsche Text in `t('…')`, das Wörterbuch `EN` liefert die englische Fassung.
 
 ## Aufbau

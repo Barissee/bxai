@@ -14,7 +14,15 @@ function readLang() {
     const v = JSON.parse(localStorage.getItem('fv.lang'));
     if (v in LANGS) return v;
   } catch { /* privates Fenster o. ä. */ }
-  return 'de'; // Standard Deutsch; Englisch über den Sprachknopf oben rechts
+  return inGermany() ? 'de' : 'en'; // noch nichts gewählt; umschalten über den Sprachknopf oben rechts
+}
+/** Gerät in Deutschland? Erkannt an der eingestellten Zeitzone (sofort da, ohne Abfrage beim Server). */
+function inGermany() {
+  try {
+    return ['Europe/Berlin', 'Europe/Busingen'].includes(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  } catch {
+    return false;
+  }
 }
 
 export const lang = readLang();

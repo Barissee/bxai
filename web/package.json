@@ -4,7 +4,10 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Eigener Chart (public/js/bxchart) mit TradingView-Daten",
+  "description": "Free, open-source and self-hosted TradingView alternative: charts, indicators, alerts, screener, options data and paper trading",
+  "keywords": ["tradingview-alternative", "self-hosted", "trading", "charts", "technical-analysis", "volume-profile", "stock-screener", "paper-trading"],
+  "homepage": "https://bxai.one/about.html",
+  "repository": { "type": "git", "url": "git+https://github.com/Barissee/bxai.git" },
   "scripts": {
     "start": "node setup.js && node server.js"
   },
