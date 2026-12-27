@@ -38,15 +38,25 @@ Alle Daten landen neben `web/`: Konten in `acc_data/`, Optionsdaten in `opt_data
   Apple-Stil. Die Finger-Bedienung für beide steht in `touch.css`.
 
 **Zeichenwerkzeuge (links)** – kleines Dreieck oder Rechtsklick öffnet weitere Werkzeuge der Gruppe
-- Linien: Trendlinie, Strahl, verlängerte Linie, Pfeil, horizontale Linie/Strahl, vertikale Linie
-- Paralleler Kanal, Fibonacci-Retracement, Rechteck
-- Preis-/Zeitbereich messen, Long-Position, Short-Position (mit Chance/Risiko)
-- Text
-- Elliott-Wellen von Hand: Impuls 0-5, Korrektur 0-ABC, Dreieck 0-ABCDE, Doppelkombi 0-WXY
+- Linien: Trendlinie, Strahl, Infolinie, verlängerte Linie, Trendwinkel, Pfeil, horizontale Linie/Strahl, vertikale Linie,
+  Fadenkreuzlinie
+- Kanäle (parallel, Regression, flach, getrennt) und Pitchforks (normal, Schiff, modifiziert, Inside)
+- 11 Fibonacci- und 4 Gann-Werkzeuge
+- Prognose und Messen: Long-/Short-Position, Positionsprognose, Kerzenmuster, Geisterkurs, Sektor, verankerter VWAP,
+  Volumenprofile, Preis- und Zeitbereich
+- Muster: XABCD, Cypher, Kopf und Schultern, ABCD, Dreieck, Three Drives; Zyklische Linien, Zeitzyklen, Sinuslinie
+- Elliott-Wellen von Hand: Impuls 0-5, Korrektur 0-ABC, Dreieck 0-ABCDE, Doppelkombi 0-WXY, Dreifachkombi 0-WXYXZ
+- Pinsel und Leuchtstift: gedrückt halten und zeichnen, das Werkzeug bleibt in der Hand, bis „Fertig“, Enter oder Esc
+- Formen: Rechteck (auch gedreht), Kreis, Ellipse, Dreieck, Bogen, Kurven, Pfeile; Pfad und Linienzug enden mit
+  Doppelklick, Enter, Esc, Rechtsklick oder „Fertig“ (Linienzug: Klick auf den ersten Punkt schließt die Fläche)
+- Notizen: Text, Notiz, Kursnotiz, Stecknadel, Tabelle, Callout, Kommentar, Preislabel, Wegweiser, Flagge, Bild, X-Post, Idee
+- Emojis, Sticker und Icons: erst auswählen, dann in den Chart klicken
+- Options-Levels: Call Wall, Put Wall, Max Pain, Options-Profile
 - Magnet (rastet an Hoch/Tief/Eröffnung/Schluss ein), Zeichenmodus halten, ausblenden, alle löschen
 
 Zeichnungen anklicken = auswählen (Farbe, Stärke, Linienart, duplizieren, löschen), an den Griffen
-verschieben. Sie werden je Symbol im Browser gespeichert.
+verschieben. Doppelklick öffnet die Einstellungen, bei Notizen den Text. Zeichnungen werden je Symbol gespeichert
+(`drawings2.<Symbol>`), Bilder verkleinert (höchstens 1000 px) in eigenen Einträgen (`drawimg.<Nummer>`, zusammen etwa 2 MB, denn sie werden bei jedem Start mitgeladen).
 
 **Elliott-Analyse** (nur mit eingebauter Erkennung): Knopf „Elliott“ in der Kopfleiste schaltet die automatische Zählung
 ein. Gezeichnet werden Haupt- und Unterwellen, die Fortsetzung gestrichelt. Die Legenden-Zeile zeigt Muster und Grad;
@@ -105,9 +115,14 @@ im Code steht der deutsche Text in `t('…')`, das Wörterbuch `EN` liefert die 
 | `public/js/bxchart/` | Der Chart selbst: Zeitachse, Preisachsen, Kerzen und Linien, Fadenkreuz, Gesten, Zeichnen (siehe „Der Chart“) |
 | `public/js/chart.js` | Verbindet Seite und Chart: Charttypen, Legenden, Umrechnung Zeit ↔ Position |
 | `public/js/drawings.js` | Zeichenwerkzeuge (malen mit im Chart, `setDrawings`), Auswahl, Rückgängig |
+| `public/js/linetools.js`, `fibtools.js`, `forecasttools.js`, `patterntools.js`, `shapetools.js`, `notetools.js` | Je Gruppe die Werkzeuge (Punkte, Griffe) und wie sie aussehen; gemeinsame Bausteine in `drawkit.js` |
+| `public/js/artlib.js` | Eigene Icons und Sticker, Liste der Emojis |
+| `public/js/drawing-edit.js` | Texteditor im Chart, Auswahl für Emojis/Sticker/Icons, Bild vom Gerät, Knopf „Fertig“, X-Post |
+| `public/js/drawing-settings.js` | Einstellungen, Vorlagen und Sichtbarkeit der Zeichnungen |
 | `public/js/indicators.js` | Indikator-Berechnung und -Verwaltung |
 | `public/js/chartevents.js` | Marker unten im Chart, alle in einer Reihe nebeneinander (nie überlappend): E (Earnings), D (Dividende) an ihren Kerzen; Fahne (Wirtschaftstermine der Woche, Auswahl wie im Kalender › Wirtschaft) an ihrem Zeitpunkt, kommende gestrichelt; Blitz (alle News) an der jüngsten Kerze mit scrollbarem Kärtchen |
 | `datasource/events.js` | `GET /api/events`: Earnings-Termine (SEC 8-K, EPS von Nasdaq), Dividenden (Nasdaq, sonst Yahoo), News (TradingView) |
+| `datasource/xpost.js` | `GET /api/xpost`: Name, Text und Datum eines X-Posts für die gleichnamige Zeichnung |
 | `public/js/elliott.js` | Elliott-Knopf: Analyse abrufen, Wellen zeichnen, Legende, Einstellungen |
 | `public/js/watchlist.js` | Watchlist und Detailbereich |
 | `public/js/hours.js` | Handelszeiten, Feiertage, und ob wirklich gehandelt wird (letzter Kurs) |

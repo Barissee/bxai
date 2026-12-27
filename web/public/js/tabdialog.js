@@ -19,7 +19,8 @@ const normColor = (v) => {
  * Feldtypen: number, select, bool, color, text, textarea, width (1–4 px), linestyle (durchgezogen/gestrichelt/gepunktet),
  * line (Stärke + Linienart in einem Knopf mit Vorschau: key = Stärke, styleKey/style = Linienart),
  * levels ([{ v, color, on }] als Tabelle), points ([{ time (UTC-Sek.), price }]), heading (Zwischenüberschrift),
- * note (kleiner Hinweis mit Link: label, href),
+ * note (kleiner Hinweis mit Link: label, href), status (leere Zeile für eine Meldung),
+ * table (Tabelle zum Ausfüllen, value = [[Text, …], …]), art (Bild zur Auswahl: show(value) -> HTML, open(Knopf, value) -> Promise),
  * row ({ label, fields: [...], check?: bool-Feld } mehrere Felder in einer Zeile; mit check steht ein Haken vor dem Namen).
  * Handy: Vollbild; Auswahlfelder öffnen eine Liste von unten, die Vorlagen ein Menü hinter „○○○“.
  */
@@ -71,7 +72,13 @@ function fieldHtml(f, v, prefix = '') {
         `<input type="hidden" name="${name}" value="${w}"><input type="hidden" name="${sk}" value="${escapeHtml(st)}"></span>`;
     }
     case 'text':
-      return `${lab}<input type="text" id="${id}" name="${name}" value="${escapeHtml(v ?? '')}">`;
+      return `${lab}<input type="text" id="${id}" name="${name}" value="${escapeHtml(v ?? '')}"${f.placeholder ? ` placeholder="${escapeHtml(f.placeholder)}"` : ''}${/link/i.test(f.key) ? ' inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''}>`;
+    case 'status':
+      return '<div class="td-status" role="status"></div>';
+    case 'art':
+      return `${lab}<span class="td-artwrap"><button type="button" class="td-art" id="${id}" data-art="${name}">${f.show(v) || '–'}</button><input type="hidden" name="${name}" value="${escapeHtml(v ?? '')}"></span>`;
+    case 'table':
+      return `<div class="td-table" data-table="${name}">${tableHtml(v)}</div>`;
     case 'file':
       return `${lab}<label class="td-file"><input type="file" id="${id}" name="${name}" accept="${escapeHtml(f.accept || '')}">` +
         `<span class="btn">${escapeHtml(t('Datei wählen …'))}</span><span class="td-file-name">${escapeHtml(v || t('keine Datei'))}</span></label>`;
@@ -101,10 +108,40 @@ function fieldHtml(f, v, prefix = '') {
   }
 }
 
+const MAX_ROWS = 40, MAX_COLS = 12;
+function tableHtml(v) {
+  const rows = v?.length ? v : [['']];
+  const btn = (act, label, off) => `<button type="button" class="btn" data-cells="${act}"${off ? ' disabled' : ''}>${escapeHtml(label)}</button>`;
+  return `<div class="td-tscroll"><table>${rows.map((row, r) => `<tr>${row.map((c, i) => `<td><input type="text" data-r="${r}" data-c="${i}" value="${escapeHtml(c)}"></td>`).join('')}</tr>`).join('')}</table></div>` +
+    `<div class="td-tbtns">${btn('row+', t('+ Zeile'), rows.length >= MAX_ROWS)}${btn('row-', t('− Zeile'), rows.length < 2)}${btn('col+', t('+ Spalte'), rows[0].length >= MAX_COLS)}${btn('col-', t('− Spalte'), rows[0].length < 2)}</div>`;
+}
+const readTable = (el) => {
+  const out = [];
+  for (const i of el.querySelectorAll('input[data-r]')) (out[i.dataset.r] ||= [])[i.dataset.c] = i.value;
+  return out;
+};
+/** Tabelle neu aufbauen (Zeile/Spalte dazu oder weg, eingefügte Zellen) und die Vorschau anstoßen. */
+function setTable(el, cells) {
+  const n = Math.min(MAX_COLS, Math.max(...cells.map((r) => r.length)));
+  el.innerHTML = tableHtml(cells.slice(0, MAX_ROWS).map((r) => Array.from({ length: n }, (_, i) => r[i] ?? '')));
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * Zahl in den erlaubten Bereich bringen (bei ganzen Schritten auf eine ganze Zahl). Das macht die Seite selbst statt der
+ * Browser: der sperrt sonst bei „21“ und Schritt 5 den OK-Knopf, bei einem Feld in einem anderen Reiter ohne jeden Hinweis.
+ */
+const inRange = (f, n) => Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, Number.isInteger(f.step) ? Math.round(n) : n));
+
 /** Alle Felder eines Reiters lesen. */
 function readFields(form, fields, out) {
   for (const f of fields) {
-    if (f.type === 'heading' || f.type === 'note') continue;
+    if (f.type === 'heading' || f.type === 'note' || f.type === 'status') continue;
+    if (f.type === 'table') {
+      const el = form.querySelector(`[data-table="${f.key}"]`);
+      if (el) out[f.key] = readTable(el);
+      continue;
+    }
     if (f.type === 'row') {
       if (f.check) readFields(form, [{ ...f.check, type: 'bool' }], out);
       readFields(form, f.fields, out);
@@ -126,13 +163,14 @@ function readFields(form, fields, out) {
     } else if (f.type === 'points') {
       out[f.key] = (f.value || []).map((p, i) => {
         const price = Number(form.elements[`${f.key}.${i}.price`].value);
-        const time = fromLocalInput(form.elements[`${f.key}.${i}.time`].value);
+        const shown = form.elements[`${f.key}.${i}.time`].value; // zeigt nur ganze Minuten – ungeändert bleibt die genaue Zeit
+        const time = shown === toLocalInput(p.time) ? p.time : fromLocalInput(shown);
         return { ...p, time: Number.isFinite(time) ? time : p.time, price: Number.isFinite(price) ? price : p.price };
       });
     } else if (!el) continue;
     else if (f.type === 'bool') out[f.key] = el.checked;
     else if (f.type === 'file') out[f.key] = el.files?.[0] || null;
-    else if (f.type === 'number' || f.type === 'width' || f.type === undefined) out[f.key] = el.value === '' ? f.value : Number(el.value);
+    else if (f.type === 'number' || f.type === 'width' || f.type === undefined) out[f.key] = el.value === '' ? f.value : inRange(f, Number(el.value));
     else out[f.key] = el.value;
   }
   return out;
@@ -152,6 +190,7 @@ export function openTabDialog(opts) {
   session = { ...opts, done: false };
   $('tabTitle').textContent = opts.title;
   const form = $('tabForm');
+  form.noValidate = true; // siehe inRange
   const tabs = opts.tabs.filter((tb) => tb.fields.length);
   const cur = tabs.find((tb) => tb.id === opts.tab) || tabs[0];
   form.innerHTML =
@@ -211,6 +250,24 @@ export function openTabDialog(opts) {
     if (sel) return openSheet(form.elements[sel.dataset.sel]);
     const ln = e.target.closest('.td-line');
     if (ln) return openLinePop(ln, form);
+    const cell = e.target.closest('[data-cells]');
+    if (cell) { // Tabelle: Zeile oder Spalte dazu bzw. weg
+      const el = cell.closest('.td-table'), v = readTable(el), act = cell.dataset.cells;
+      if (act === 'row+') v.push(v[0].map(() => ''));
+      else if (act === 'row-') v.pop();
+      else for (const row of v) if (act === 'col+') row.push(''); else row.pop();
+      return setTable(el, v);
+    }
+    const art = e.target.closest('.td-art');
+    if (art) {
+      const input = form.elements[art.dataset.art], f = tabs.flatMap((tb) => tb.fields).find((x) => x.key === art.dataset.art);
+      return f.open(art, input.value).then((v) => {
+        if (v == null || !input.isConnected) return;
+        input.value = v;
+        art.innerHTML = f.show(v) || '–';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
     const b = e.target.closest('.cp-btn');
     if (!b) return;
     const input = form.elements[b.dataset.cp];
@@ -220,6 +277,23 @@ export function openTabDialog(opts) {
       b.style.setProperty('--c', v);
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
+  };
+  // Aus einer Tabellenkalkulation kopierte Zellen (Tabs, Zeilen) auf die Tabelle verteilen
+  form.onpaste = (e) => {
+    const at = e.target.closest('input[data-r]');
+    const text = at && e.clipboardData?.getData('text/plain');
+    if (!text || !/[\t\n]/.test(text.trimEnd())) return;
+    e.preventDefault();
+    const el = at.closest('.td-table'), v = readTable(el), r0 = Number(at.dataset.r), c0 = Number(at.dataset.c);
+    text.trimEnd().split(/\r?\n/).forEach((l, r) => l.split('\t').forEach((s, c) => { ((v[r0 + r] ||= [])[c0 + c] = s.trim()); }));
+    setTable(el, v.map((row) => Array.from(row, (s) => s ?? '')));
+  };
+  // Enter in einer Zelle geht eine Zeile tiefer, statt den Dialog zu schließen
+  form.onkeydown = (e) => {
+    const at = e.key === 'Enter' && e.target.closest('input[data-r]');
+    if (!at) return;
+    e.preventDefault();
+    form.querySelector(`input[data-r="${Number(at.dataset.r) + 1}"][data-c="${at.dataset.c}"]`)?.focus();
   };
   form.onsubmit = (e) => {
     e.preventDefault();

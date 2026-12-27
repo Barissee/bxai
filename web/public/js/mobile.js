@@ -579,18 +579,28 @@ export function initMobile(opts = {}) {
   document.querySelector('.chart-area').append(favBar);
   dfav.checked = store.get('drawFavBar', false);
 
-  // Abschnitte aus den Werkzeuggruppen: Gruppen ohne eigene Überschrift bekommen einen Namen,
-  // Überschriften in einer Gruppe (#Gann, #Volumen …) beginnen einen neuen Abschnitt.
-  const SECTION = ['Zeiger', 'Linien', 'Kanäle', 'Fibonacci', 'Formen', 'Prognose', 'Text', 'Elliott'];
+  // Abschnitte aus den Werkzeuggruppen: Überschriften in einer Gruppe (#Gann, #Volumen …) beginnen einen neuen Abschnitt.
+  // CHIPS: Kategorien oben im Blatt und welche Abschnitte dazugehören.
+  const CHIPS = [
+    ['Linien', 'Linien', 'Kanäle', 'Pitchforks'],
+    ['Gann und Fibonacci', 'Fibonacci', 'Gann'],
+    ['Muster', 'Muster', 'Elliott', 'Zyklen'],
+    ['Prognosen', 'Prognose', 'Volumen', 'Messen'],
+    ['Formen', 'Pinsel', 'Pfeile', 'Formen'],
+    ['Notizen', 'Text und Notizen', 'Bilder und Beiträge'],
+    ['Emojis', 'Emojis und Symbole'],
+    ['Options', 'Options'],
+    ['Zeiger', 'Zeiger'],
+  ];
   const sections = [];
-  T?.groups.forEach((g, gi) => {
+  T?.groups.forEach((g) => {
     let cur = null;
     for (const x of g) {
-      if (x.startsWith('#')) { cur = null; if (sections.some((s) => s.title === x.slice(1))) cur = sections.find((s) => s.title === x.slice(1)); else sections.push((cur = { title: x.slice(1), tools: [] })); continue; }
-      if (!cur) sections.push((cur = { title: SECTION[gi], tools: [] }));
-      if (T.meta(x)) cur.tools.push(x);
+      if (x.startsWith('#') || !cur) sections.push((cur = { title: x.startsWith('#') ? x.slice(1) : 'Zeiger', tools: [] })); // nur die Zeiger haben keine Überschrift
+      if (!x.startsWith('#') && T.meta(x)) cur.tools.push(x);
     }
   });
+  for (const s of sections) s.chip = CHIPS.find(([, ...titles]) => titles.includes(s.title))[0];
   const label = (id) => T.meta(id).label.replace(/\s*\(.*\)\s*$/, '');
   let chip = 'fav';
   let magnetMenu = false; // Unterauswahl Magnet-Stärke (über ⋮ an der Magnet-Kachel)
@@ -661,7 +671,7 @@ export function initMobile(opts = {}) {
   function renderDraw() {
     if (!T) return;
     const cur = curTool();
-    dchips.innerHTML = [['fav', 'Favoriten'], ['tools', 'Werkzeuge'], ...sections.map((s) => [s.title, s.title])]
+    dchips.innerHTML = [['fav', 'Favoriten'], ['tools', 'Werkzeuge'], ...CHIPS.map(([name]) => [name, name])]
       .map(([id, name]) => `<button type="button" data-chip="${esc(id)}" class="${id === chip ? 'active' : ''}">${esc(t(name))}</button>`).join('');
     dsheet.classList.toggle('m-dtools', chip === 'tools');
     if (chip === 'tools') {
@@ -670,7 +680,7 @@ export function initMobile(opts = {}) {
     }
     let list;
     if (chip === 'fav') list = sections.map((s) => ({ ...s, tools: s.tools.filter(isFav) }));
-    else list = sections.filter((s) => s.title === chip);
+    else list = sections.filter((s) => s.chip === chip);
     list = list.filter((s) => s.tools.length);
     dbody.innerHTML = list.length
       ? list.map((s) => `<div class="m-dsec">${esc(t(s.title))}</div><div class="m-dgrid">${s.tools.map((id) => card(id, cur)).join('')}</div>`).join('')

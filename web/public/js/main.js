@@ -22,7 +22,9 @@ import { ChartEvents } from './chartevents.js';
 import { OptionLevels, OPT_TOOLS, newOptObject } from './optlevels.js';
 import { MultiChart, LAYOUTS, LAYOUT_ORDER } from './multichart.js';
 import { Compare, COMPARE_SCALES, COMPARE_STYLES } from './compare.js';
-import { TF_GROUPS } from './drawing-settings.js';
+import { TF_GROUPS, sizesOf } from './drawing-settings.js';
+import { initDone, cleanImages } from './drawing-edit.js';
+import { linkOf } from './notetools.js';
 import { currentUser, logout, notify } from './boot.js';
 import { accountItems, accountAction } from './account.js';
 import { onOpenCalendar, claimPush } from './pushnotify.js';
@@ -210,7 +212,9 @@ const view = new ChartView($('chart'), $('legends'));
 const wallpaper = new ChartWallpaper(area, view);
 // Countdown bis Kerzenschluss an der Preisachse
 new CandleCountdown(view, { quoteOf: () => watchlist.quotes[view.symbol], replayActive: () => replay.active, dense });
-const drawings = new Drawings(view, area, $('textInput'));
+const drawings = new Drawings(view, area);
+initDone(area, drawings); // „Fertig“ für Pinsel und Linienzüge
+setTimeout(cleanImages, 30_000); // Bilder gelöschter Zeichnungen
 // Trennlinien zwischen angehängter Historie größerer Zeiteinheiten
 const tfJoins = new TfJoinMarker(view);
 view.chart.panes()[0].attachPrimitive(tfJoins);
@@ -1701,15 +1705,18 @@ area.addEventListener('pointerdown', (e) => {
 const GROUPS = [
   ['cross', 'dot', 'pointer', 'demo', 'eraser'],
   ['#Linien', 'trend', 'ray', 'infoline', 'extended', 'trendangle', 'arrow', 'hline', 'hray', 'vline', 'crossline'],
-  ['#Kanäle', 'channel', 'regression', 'flattop', 'disjoint'],
+  ['#Kanäle', 'channel', 'regression', 'flattop', 'disjoint', '#Pitchforks', 'pitchfork', 'schiff', 'schiffmod', 'insidefork'],
   ['#Fibonacci', 'fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'fibtrendtime', 'fibcircles', 'fibspiral', 'fibarcs', 'fibwedge', 'pitchfan', '#Gann', 'gannbox', 'gannfixed', 'gannsquare', 'gannfan'],
-  ['rect'],
+  ['#Pinsel', 'brush', 'highlighter', '#Pfeile', 'arrowmarker', 'arrowup', 'arrowdown', '#Formen', 'rect', 'rotrect', 'path', 'circle', 'ellipse', 'polyline', 'triangle', 'arc', 'curve', 'doublecurve'],
   ['#Prognose', 'long', 'short', 'posforecast', 'barspattern', 'ghostfeed', 'sector', '#Volumen', 'avwap', 'vprofile', 'avprofile', '#Messen', 'pricerange', 'daterange', 'measure'],
-  ['text'],
-  ['elliott5', 'elliott3', 'elliottTri', 'elliottWXY'],
+  ['#Text und Notizen', 'text', 'note', 'pricenote', 'pin', 'table', 'callout', 'comment', 'pricelabel', 'signpost', 'flagmark', '#Bilder und Beiträge', 'image', 'xpost', 'idea'],
+  ['#Muster', 'xabcd', 'cypher', 'headshoulders', 'abcd', 'tripattern', 'threedrives', '#Elliott', 'elliott5', 'elliott3', 'elliottTri', 'elliottWXY', 'elliottWXYXZ', '#Zyklen', 'cyclelines', 'timecycles', 'sine'],
   ['#Options', 'optCallWall', 'optPutWall', 'optMaxPain', 'optProfile', 'optProfileVol'],
+  ['#Emojis und Symbole', 'emoji', 'sticker', 'iconmark'],
 ];
-const groupChoice = store.get('toolGroups', {});
+// Zuletzt benutztes Werkzeug je Gruppe; ohne Wahl zeigt eine Gruppe ihr erstes Werkzeug, hier abweichend
+const groupChoice = { 4: 'rect', 7: 'elliott5', ...store.get('toolGroups', {}) };
+drawings.toolAnchor = (tool) => (phoneMq.matches ? null : $('toolbar').children[GROUPS.findIndex((g) => g.includes(tool))]); // daneben öffnet sich die Auswahl
 setCursorStyle(groupChoice[0]);
 const pickTool = (gi, id) => {
   if (OPT_TOOLS[id]) {
@@ -1724,7 +1731,7 @@ const pickTool = (gi, id) => {
   } else drawings.setTool(drawings.tool === id ? 'cursor' : id);
 };
 const toolMenu = document.createElement('div');
-toolMenu.className = 'menu';
+toolMenu.className = 'menu tool-menu';
 toolMenu.hidden = true;
 document.body.append(toolMenu);
 // Pfeil des Werkzeugs bleibt sichtbar, solange sein Menü offen ist
@@ -1830,6 +1837,8 @@ const SEL_ICO = {
   "clone": "<svg viewBox=\"0 0 28 28\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><rect x=\"5\" y=\"5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"16\" y=\"5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"5\" y=\"16\" width=\"7\" height=\"7\" rx=\"1.5\"/><path d=\"M19.5 15.5v8M15.5 19.5h8\" stroke-linecap=\"round\"/></svg>",
   "pen": "<svg viewBox=\"0 0 28 28\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linejoin=\"round\"><path d=\"M17.5 5.5l5 5L11 22H6v-5z\"/><path d=\"M15 8l5 5\"/><path d=\"M5 25.5h18\" stroke=\"var(--c)\" stroke-width=\"3\"/></svg>",
   "gear": "<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linejoin=\"round\"><path d=\"M19.27 9.79L21.77 9.86L21.77 14.14L19.27 14.21A7.6 7.6 0 0 1 18.70 15.58L20.42 17.39L17.39 20.42L15.58 18.70A7.6 7.6 0 0 1 14.21 19.27L14.14 21.77L9.86 21.77L9.79 19.27A7.6 7.6 0 0 1 8.42 18.70L6.61 20.42L3.58 17.39L5.30 15.58A7.6 7.6 0 0 1 4.73 14.21L2.23 14.14L2.23 9.86L4.73 9.79A7.6 7.6 0 0 1 5.30 8.42L3.58 6.61L6.61 3.58L8.42 5.30A7.6 7.6 0 0 1 9.79 4.73L9.86 2.23L14.14 2.23L14.21 4.73A7.6 7.6 0 0 1 15.58 5.30L17.39 3.58L20.42 6.61L18.70 8.42A7.6 7.6 0 0 1 19.27 9.79Z\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/></svg>",
+  "edit": "<svg viewBox=\"0 0 28 28\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 9V6.500h13V9M11.500 6.500V21M9 21h5\"/><path d=\"M17 21.500l6.500-6.500\"/><path d=\"M16.500 23.500l.500-2 5.700-5.700 1.500 1.500-5.700 5.700z\"/></svg>",
+  "link": "<svg viewBox=\"0 0 28 28\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 7H7.500A1.500 1.500 0 006 8.500v12A1.500 1.500 0 007.500 22h12a1.500 1.500 0 001.500-1.500V16M15.500 6H22v6.500M22 6l-9 9\"/></svg>",
   "lock": "<svg viewBox=\"0 0 28 28\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><rect x=\"7\" y=\"12\" width=\"14\" height=\"11\" rx=\"2\"/><path d=\"M10 12V9a4 4 0 018 0v3\"/></svg>",
   "unlock": "<svg viewBox=\"0 0 28 28\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><rect x=\"7\" y=\"12\" width=\"14\" height=\"11\" rx=\"2\"/><path d=\"M10 12V9a4 4 0 017.6-1.7\"/></svg>",
   "trash": "<svg viewBox=\"0 0 28 28\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"M6 8h16M11 8V5h6v3M8 8l1 15h10l1-15\"/></svg>",
@@ -1844,6 +1853,12 @@ selMenu.className = 'menu';
 selMenu.hidden = true;
 document.body.append(selMenu);
 
+/** Name des Knopfs, der den Inhalt einer Zeichnung ändert (null: hat keinen eigenen Inhalt). */
+const EDIT_LABEL = (d) => {
+  const def = TOOLS[d.type];
+  return !def?.edit ? null : def.edit === 'text' ? t('Text bearbeiten') : d.type === 'image' ? t('Bild austauschen') : def.pick ? t('Austauschen') : t('Inhalt bearbeiten');
+};
+
 function renderSelBar(d) {
   const bar = $('selBar');
   if (!d) {
@@ -1855,7 +1870,9 @@ function renderSelBar(d) {
   bar.hidden = false;
   bar.innerHTML = [
     `<span class="grip" data-act="grip" title="${t('Leiste verschieben')}">${SEL_ICO.grip}</span>`,
-    `<button data-act="color" class="sel-color" style="--c:${escapeHtml(d.color || '#787b86')}" title="${t('Farbe')}">${SEL_ICO.pen}</button>`,
+    TOOLS[d.type]?.noColor ? '' : `<button data-act="color" class="sel-color" style="--c:${escapeHtml(d.color || '#787b86')}" title="${t('Farbe')}">${SEL_ICO.pen}</button>`,
+    EDIT_LABEL(d) ? `<button data-act="edit" title="${EDIT_LABEL(d)}">${d.type === 'image' ? TOOLS.image.icon : TOOLS[d.type].pick ? TOOLS.emoji.icon : SEL_ICO.edit}</button>` : '',
+    linkOf(d) ? `<button data-act="link" title="${t('Link öffnen')}">${SEL_ICO.link}</button>` : '',
     `<button data-act="clone" title="${t('Duplizieren')}">${SEL_ICO.clone}</button>`,
     `<button data-act="settings" class="${selPop.hidden ? '' : 'on'}" title="${t('Einstellungen')}">${SEL_ICO.gear}</button>`,
     `<button data-act="lock" class="${d.locked ? 'on' : ''}" title="${d.locked ? t('Entsperren') : t('Sperren')}">${d.locked ? SEL_ICO.lock : SEL_ICO.unlock}</button>`,
@@ -1885,10 +1902,11 @@ function placeSelBar() {
 function renderSelPop(d) {
   const parts = COLORS.map((c) => `<button class="swatch${d.color === c ? ' active' : ''}" data-color="${c}" style="background:${c}" title="${t('Farbe')}"></button>`);
   parts.push('<span class="sep"></span>');
-  parts.push(`<select data-k="width" title="${d.type === 'text' ? t('Schriftgröße') : t('Linienstärke')}">${[1, 2, 3, 4].map((w) => `<option value="${w}"${d.width === w ? ' selected' : ''}>${d.type === 'text' ? 12 + w * 2 + ' px' : w + ' px'}</option>`).join('')}</select>`);
-  if (d.type !== 'text') parts.push(`<select data-k="style" title="${t('Linienart')}"><option value="solid"${d.style === 'solid' ? ' selected' : ''}>───</option><option value="dashed"${d.style === 'dashed' ? ' selected' : ''}>- - -</option><option value="dotted"${d.style === 'dotted' ? ' selected' : ''}>·····</option></select>`);
+  const size = sizesOf(d.type);
+  parts.push(`<select data-k="width" title="${t(size ? size[0] : 'Linienstärke')}">${[1, 2, 3, 4].map((w) => `<option value="${w}"${d.width === w ? ' selected' : ''}>${size ? size[1](w) : w} px</option>`).join('')}</select>`);
+  if (!size) parts.push(`<select data-k="style" title="${t('Linienart')}"><option value="solid"${d.style === 'solid' ? ' selected' : ''}>───</option><option value="dashed"${d.style === 'dashed' ? ' selected' : ''}>- - -</option><option value="dotted"${d.style === 'dotted' ? ' selected' : ''}>·····</option></select>`);
   parts.push('<span class="sep"></span>');
-  if (d.type === 'text') parts.push('<button class="icon-btn small" data-act="edit" title="' + t('Text bearbeiten') + '">✎</button>');
+  if (EDIT_LABEL(d)) parts.push(`<button class="icon-btn small" data-act="edit" title="${EDIT_LABEL(d)}">✎</button>`);
   selPop.innerHTML = parts.join('');
 }
 drawings.on('selection', renderSelBar);
@@ -1903,6 +1921,8 @@ $('selBar').addEventListener('click', (e) => {
     renderSelBar(drawings.selected);
   } else if (act === 'clone') drawings.cloneSelected();
   else if (act === 'lock') drawings.toggleLockSelected();
+  else if (act === 'edit') drawings.edit(d, { anchor: btn });
+  else if (act === 'link') window.open(linkOf(d), '_blank', 'noopener,noreferrer');
   else if (act === 'color') {
     // Palette: erste Änderung legt einen Rückgängig-Schritt an, weitere nicht
     let first = true;
@@ -1922,7 +1942,7 @@ $('selBar').addEventListener('click', (e) => {
       { id: 'back', label: t('In den Hintergrund') },
       { id: 'lock', label: d.locked ? t('Entsperren') : t('Sperren') },
       ...(drawingAlertable(d) ? [{ id: 'alert', label: hasDrawingAlert(d) ? t('Alarm an dieser Linie entfernen') : t('Alarm, wenn der Kurs diese Linie kreuzt') }] : []),
-      ...(d.type === 'text' ? [{ id: 'edit', label: t('Text bearbeiten') }] : []),
+      ...(EDIT_LABEL(d) ? [{ id: 'edit', label: EDIT_LABEL(d) }] : []),
       { id: 'delete', label: t('Löschen (Entf)') },
     ], (it) => {
       if (it.id === 'settings') drawings.openSettings();
@@ -1931,7 +1951,7 @@ $('selBar').addEventListener('click', (e) => {
       else if (it.id === 'back') drawings.orderSelected(false);
       else if (it.id === 'lock') drawings.toggleLockSelected();
       else if (it.id === 'alert') { toggleDrawingAlert(d); renderSelBar(drawings.selected); }
-      else if (it.id === 'edit') drawings.editText(drawings.selected);
+      else if (it.id === 'edit') drawings.edit(drawings.selected, { anchor: btn });
       else if (it.id === 'delete') drawings.removeSelected();
     });
   }
@@ -1939,7 +1959,7 @@ $('selBar').addEventListener('click', (e) => {
 selPop.addEventListener('click', (e) => {
   const sw = e.target.closest('[data-color]');
   if (sw) return drawings.styleSelected({ color: sw.dataset.color });
-  if (e.target.closest('[data-act]')?.dataset.act === 'edit') drawings.editText(drawings.selected);
+  if (e.target.closest('[data-act]')?.dataset.act === 'edit') drawings.edit();
 });
 selPop.addEventListener('change', (e) => {
   const k = e.target.dataset.k;
@@ -1965,8 +1985,6 @@ $('selBar').addEventListener('pointerdown', (e) => {
   bar.addEventListener('pointerup', up);
   void host;
 });
-$('textInput').addEventListener('keydown', (e) => drawings.textKey(e));
-$('textInput').addEventListener('blur', () => drawings.textBlur());
 
 // ==================================================================== Rückgängig
 function renderHistory() {
@@ -2021,6 +2039,10 @@ document.addEventListener('keydown', (e) => {
     }
   }
   if (e.key === 'Escape') return replay.selecting ? undefined : drawings.cancel();
+  if (e.key === 'Enter' && drawings.openEnd) { // Linienzug, Pinsel: fertig
+    e.preventDefault();
+    return drawings.finish();
+  }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     if (drawings.selected) {
       e.preventDefault();

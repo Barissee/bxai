@@ -53,6 +53,15 @@ export const store = {
     } catch { cacheBroken(); /* Speicher voll: der Server hat die Daten trotzdem */ }
     storeOnSet?.(key, value);
   },
+  /** Alle belegten Schlüssel mit diesem Anfang. */
+  keys(prefix) {
+    if (storeMem) return [...storeMem].filter(([k, v]) => k.startsWith(prefix) && v != null).map(([k]) => k);
+    try {
+      return Object.keys(localStorage).filter((k) => k.startsWith(storePrefix + prefix) && localStorage.getItem(k) !== 'null').map((k) => k.slice(storePrefix.length));
+    } catch {
+      return [];
+    }
+  },
 };
 
 /** Beschriftung des Knopfs mit der Farbpalette: was ein Klick zeigt (Umschalten: js/design.js). */

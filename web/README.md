@@ -44,6 +44,27 @@ Set these as environment variables.
 | `FV_OPTCOLLECT=0`, `FV_CANDLECOLLECT=0` | Turn off the options and candle collectors, which save data for watchlist symbols |
 | `FV_ELLIOTT_ENGINE` | Path to your own Elliott wave engine |
 
+## Drawing tools
+
+Pick a tool on the left (small arrow or right-click opens the group) or with the pencil button on phones and tablets.
+
+| Group | Tools |
+| --- | --- |
+| Lines | Trend line, ray, info line, extended line, trend angle, arrow, horizontal line and ray, vertical line, cross line |
+| Channels and pitchforks | Parallel, regression, flat top/bottom and disjoint channel; standard, Schiff, modified Schiff and inside pitchfork |
+| Fibonacci and Gann | 11 Fibonacci tools and 4 Gann tools |
+| Patterns | XABCD, Cypher, head and shoulders, ABCD, triangle, three drives, five Elliott patterns drawn by hand, cyclic lines, time cycles, sine line |
+| Forecast and measuring | Long and short position, position forecast, bar pattern, ghost feed, sector, anchored VWAP, volume profiles, price and date range |
+| Brush, arrows and shapes | Brush, highlighter, arrow markers, rectangle, rotated rectangle, path, polyline, circle, ellipse, triangle, arc, curve, double curve |
+| Notes | Text, note, price note, pin, table, callout, comment, price label, signpost, flag, picture, X post, idea |
+| Pictures | Emojis, stickers and icons |
+
+- Brush and highlighter stay active until you press "Done", Enter or Esc.
+- Path and polyline end with a double-click, Enter, Esc, a right-click or "Done". Clicking the first point of a polyline closes it.
+- Double-click a drawing to open its settings, or to edit the text of a note.
+- Drawings are saved per symbol. Pictures are scaled down (up to 1000 px); all pictures of an account together may use about 2 MB.
+- For an X post, the server asks X's public embed service for the name, text and date. If it does not answer, you can type them in.
+
 ## Keyboard shortcuts
 
 | Keys | Action |
@@ -81,9 +102,13 @@ export async function analyze(bars, { levels, patterns, fixed }) {
 | `server.js` | Web server, REST API and WebSocket |
 | `accounts.js`, `passkeys.js`, `limits.js` | Accounts, sign-in and rate limits |
 | `datasource/` | Quotes, screener, calendar and options data |
+| `datasource/xpost.js` | Name, text and date of an X post for the drawing of the same name |
 | `alerts.js`, `push.js` | Price alerts and push notifications |
 | `public/js/main.js` | Entry point of the web app |
 | `public/js/bxchart/` | The chart, based on TradingView Lightweight Charts™ |
+| `public/js/drawings.js` | Drawing tools: selecting, moving, undo |
+| `public/js/linetools.js`, `fibtools.js`, `forecasttools.js`, `patterntools.js`, `shapetools.js`, `notetools.js` | The tools of each group; shared parts in `drawkit.js` |
+| `public/js/drawing-edit.js`, `drawing-settings.js`, `artlib.js` | Text editor and pickers, settings dialog, own icons and stickers |
 | `public/js/i18n.js` | English translations (the source language is German) |
 | `test/timer.mjs` | Tests for the candle countdown: `node test/timer.mjs` |
 

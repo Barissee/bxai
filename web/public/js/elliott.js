@@ -575,7 +575,7 @@ export function elliottSettingsHtml(o, canDraw = false) {
 // Muster der Engine -> Elliott-Werkzeug (die Beschriftungen kommen aus der Zählung selbst)
 const WAVE_TOOL = {
   IMPULSE: 'elliott5', LEADING_DIAGONAL: 'elliott5', ENDING_DIAGONAL: 'elliott5',
-  CORRECTION: 'elliott3', TRIANGLE: 'elliottTri', COMBINATION: 'elliottWXY', TRIPLE_COMBO: 'elliottWXY',
+  CORRECTION: 'elliott3', TRIANGLE: 'elliottTri', COMBINATION: 'elliottWXY', TRIPLE_COMBO: 'elliottWXYXZ',
 };
 // ohne bekannten Grad: Schreibweise wie in der Analyse (Kreis, Klammer, schlicht …)
 const DEPTH_DEGREE = ['primary', 'intermediate', 'minor', 'minuette'];

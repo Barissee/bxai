@@ -107,6 +107,11 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   .menu button { font-size: 17px; padding: 13px 20px; }
   .menu .menu-head { color: var(--muted); font-size: 13px; }
   .menu hr, .popover hr { border: 0; border-top: .5px solid var(--ios-sep); }
+  .art-tabs { border-bottom: .5px solid var(--ios-sep); }
+  .draw-art .art-tabs button { border-radius: 999px; padding: 8px 14px; font-size: 15px; background: var(--ios-fill); color: var(--text); }
+  .draw-art .art-tabs button.active { background: var(--text); color: var(--bg); font-weight: 600; }
+  .draw-art .art-grid button { padding: 0; border-radius: 12px; }
+  .td-art { border: 0; border-radius: 10px; background: var(--ios-fill); }
 
   /* ------------------------------------------------------------ Kontextmenü (⋯ der Watchlist): Glas */
   .m-pop {
@@ -209,13 +214,11 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   .btn.danger { background: var(--ios-red); color: #fff; }
   .btn.small { height: 30px; padding: 0 12px; font-size: 13px; }
   /* Eingabefelder: gefüllt, ohne Rahmen, abgerundet */
-  :is(.hub, .dialog, .td-panel, .menu, .popover, .m-dsheet, .m-hsheet, .trade-panel, .m-osheet, .acc-body)
-    :is(input[type="text"], input[type="number"], input[type="search"], input[type="password"], input[type="email"], input[type="datetime-local"], input:not([type]), select, textarea),
-  .text-input {
+  :is(.hub, .dialog, .td-panel, .menu, .popover, .m-dsheet, .m-hsheet, .trade-panel, .m-osheet, .acc-body, .note-edit)
+    :is(input[type="text"], input[type="number"], input[type="search"], input[type="password"], input[type="email"], input[type="datetime-local"], input:not([type]), select, textarea) {
     border: 0; border-radius: 10px; background: var(--ios-fill); color: var(--text); min-height: 40px; padding-left: 12px; padding-right: 12px;
   }
-  :is(.hub, .dialog, .td-panel, .menu, .popover, .m-dsheet, .m-hsheet, .trade-panel, .m-osheet, .acc-body) :is(input, select, textarea):focus,
-  .text-input:focus { outline: 2px solid var(--ios-blue); outline-offset: 0; }
+  :is(.hub, .dialog, .td-panel, .menu, .popover, .m-dsheet, .m-hsheet, .trade-panel, .m-osheet, .acc-body, .note-edit) :is(input, select, textarea):focus { outline: 2px solid var(--ios-blue); outline-offset: 0; }
   /* Häkchen: runde Auswahlkreise wie in iOS-Listen (nicht im Anmeldefenster) */
   input[type="checkbox"]:not(.auth *, .m-switch, .os-switch *) {
     -webkit-appearance: none; appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border-radius: 50%;
@@ -355,6 +358,19 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   .menu button:hover { background: var(--ios-fill); }
   .menu button:disabled:hover { background: none; }
   .menu hr { border: 0; border-top: .5px solid var(--ios-sep); margin: 5px 6px; }
+  /* Zeichnen: Texteingabe, „Fertig“, Auswahl von Emojis, Stickern und Icons */
+  .note-edit, .draw-done {
+    border: .5px solid var(--ios-glass-brd); background: var(--ios-glass-strong);
+    -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+    box-shadow: 0 12px 40px rgb(0 0 0 / .22), 0 0 0 .5px rgb(0 0 0 / .08);
+  }
+  .note-edit { border-radius: 12px; }
+  .menu.draw-art { padding: 0; }
+  .art-tabs { border-bottom: .5px solid var(--ios-sep); }
+  .draw-art .art-tabs button { border-radius: 999px; padding: 4px 11px; }
+  .draw-art .art-tabs button.active { background: var(--ios-fill2); font-weight: 600; }
+  .draw-art .art-grid button { padding: 0; border-radius: 8px; }
+  .td-art { border: 0; border-radius: 8px; background: var(--ios-fill); }
 
   /* Dialoge: Fenster mit großem Radius und weichem Schatten */
   .backdrop { background: rgb(0 0 0 / .32); }
@@ -397,11 +413,9 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   .btn.primary { background: var(--accent); color: var(--accent-text); }
   .btn.primary:hover { filter: brightness(1.08); background: var(--accent); }
   .btn.danger { background: var(--ios-red); color: #fff; }
-  :is(.hub, .dialog, .td-panel, .menu, .popover, .trade-panel, .acc-body, .panel)
-    :is(input[type="text"], input[type="number"], input[type="search"], input[type="password"], input[type="email"], input[type="datetime-local"], input:not([type]), select, textarea),
-  .text-input { border: 0; border-radius: 7px; background: var(--ios-fill); color: var(--text); }
-  :is(.hub, .dialog, .td-panel, .menu, .popover, .trade-panel, .acc-body, .panel) :is(input, select, textarea):focus,
-  .text-input:focus { outline: 3px solid rgb(41 98 255 / .4); outline-offset: 0; }
+  :is(.hub, .dialog, .td-panel, .menu, .popover, .trade-panel, .acc-body, .panel, .note-edit)
+    :is(input[type="text"], input[type="number"], input[type="search"], input[type="password"], input[type="email"], input[type="datetime-local"], input:not([type]), select, textarea) { border: 0; border-radius: 7px; background: var(--ios-fill); color: var(--text); }
+  :is(.hub, .dialog, .td-panel, .menu, .popover, .trade-panel, .acc-body, .panel, .note-edit) :is(input, select, textarea):focus { outline: 3px solid rgb(41 98 255 / .4); outline-offset: 0; }
   /* Häkchen: abgerundete Kästchen, an = Systemblau (wie macOS) */
   input[type="checkbox"]:not(.auth *, .m-switch, .os-switch *) {
     -webkit-appearance: none; appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border-radius: 4px;

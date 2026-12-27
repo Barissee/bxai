@@ -1,6 +1,7 @@
 // Weitere Fibonacci- und Gann-Werkzeuge.
 // Jedes Werkzeug beschreibt seine Form einmal als Liste einfacher Teile (Strecken, Ellipsenbögen,
 // Linienzüge, Flächen, Texte). Daraus werden Zeichnen und Treffertest abgeleitet.
+// Dieselben Teile benutzen linetools.js, forecasttools.js, patterntools.js, shapetools.js und notetools.js.
 import { fmtNum } from './util.js';
 import { t as tr } from './i18n.js';
 import { levelsOf, opt, gannName } from './drawing-settings.js';
@@ -237,7 +238,14 @@ export function paint(ctx, list, emphasized, d = {}) {
   const fillK = d.fill === false ? 0 : (d.fillOpacity ?? 100) / 100;
   const labels = d.labels !== false;
   for (const s of list) {
+    if (s.k === 'hot' || s.k === 'line') continue; // nur für den Treffertest
     ctx.globalAlpha = s.alpha ?? 1;
+    if (s.k === 'fn') { // eigene Malfunktion (Kästen, Etiketten, Symbole …)
+      ctx.save();
+      s.draw(ctx, emphasized);
+      ctx.restore();
+      continue;
+    }
     if ((s.k === 'text' || s.k === 'box') && !labels) continue;
     if (s.k === 'fill') {
       if (!fillK) continue;
@@ -304,12 +312,18 @@ export function paint(ctx, list, emphasized, d = {}) {
       ctx.moveTo(s.p.x, s.p.y);
       ctx.lineTo(s.q.x, s.q.y);
     } else if (s.k === 'poly') {
+      if (s.round) ctx.lineJoin = ctx.lineCap = 'round';
       s.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      if (s.close) ctx.closePath();
     } else if (s.k === 'ell') {
       if (s.rx < 0.5 || s.ry < 0.5) continue;
       ctx.ellipse(s.c.x, s.c.y, s.rx, s.ry, 0, s.a0, s.a1);
     }
     ctx.stroke();
+    if (s.round) {
+      ctx.lineJoin = 'miter';
+      ctx.lineCap = 'butt';
+    }
   }
   ctx.restore();
 }
@@ -320,6 +334,14 @@ export function hit(list, pt, tol) {
     if (s.k === 'seg' && distSeg(pt, s.p, s.q) <= tol) return true;
     if (s.k === 'rect' && pt.x >= Math.min(s.x, s.x + s.w) - tol && pt.x <= Math.max(s.x, s.x + s.w) + tol && pt.y >= Math.min(s.y, s.y + s.h) - tol && pt.y <= Math.max(s.y, s.y + s.h) + tol) return true;
     if (s.k === 'poly') for (let i = 1; i < s.pts.length; i++) if (distSeg(pt, s.pts[i - 1], s.pts[i]) <= tol) return true;
+    if (s.k === 'poly' && s.close && distSeg(pt, s.pts.at(-1), s.pts[0]) <= tol) return true;
+    // Fläche, die als Ganzes zählt, und Strich mit eigener Breite (beide werden nicht gemalt)
+    if (s.k === 'hot' && (inside(pt, s.pts) || s.pts.some((p, i) => distSeg(pt, p, s.pts[(i + 1) % s.pts.length]) <= (s.pad ?? 0)))) return true;
+    if (s.k === 'line') {
+      const near = Math.max(tol, s.w / 2 + 2);
+      if (s.pts.length === 1 && Math.hypot(pt.x - s.pts[0].x, pt.y - s.pts[0].y) <= near) return true;
+      for (let i = 1; i < s.pts.length; i++) if (distSeg(pt, s.pts[i - 1], s.pts[i]) <= near) return true;
+    }
     if (s.k === 'ell' && s.rx > 0.5 && s.ry > 0.5) {
       const dx = pt.x - s.c.x, dy = pt.y - s.c.y;
       // Abstand zur Ellipse näherungsweise über den normierten Radius
@@ -333,6 +355,16 @@ export function hit(list, pt, tol) {
     }
   }
   return false;
+}
+
+/** Liegt p im Vieleck? */
+function inside(p, poly) {
+  let yes = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) yes = !yes;
+  }
+  return yes;
 }
 
 function distSeg(p, a, b) {

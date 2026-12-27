@@ -49,7 +49,8 @@ Not included in bxai: Pine Script, broker connections and the TradingView commun
 
 - **Charts:** candles, hollow candles, Heikin Ashi, bars, line, area and baseline, on any timeframe
 - **19 indicators:** VWAP, RSI, MACD, Bollinger Bands, market profile (TPO), three-stage squeeze, RS rating, expected move and more
-- **More than 50 drawing tools:** trend lines, channels, Fibonacci, Gann, fixed and anchored volume profile, anchored VWAP
+- **More than 90 drawing tools:** trend lines, channels, pitchforks, Fibonacci, Gann, chart patterns (XABCD, head and shoulders, …),
+  brush, shapes, notes, tables, pictures, stickers, volume profile and anchored VWAP
 - **Bar replay and paper trading:** go through the past candle by candle and trade it with play money
 - **Alerts:** checked on the server and sent to your phone, even when the app is closed (needs an HTTPS address)
 - **Options data for US stocks:** implied volatility, skew, max pain, open interest, gamma and options flow

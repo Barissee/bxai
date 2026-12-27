@@ -7,11 +7,17 @@ import { t as tr } from './i18n.js';
 import { EXTRA_TOOLS, shapes as extraShapes, paint as paintExtra, hit as hitExtra } from './fibtools.js';
 import { LINE_TOOLS, lineShapes } from './linetools.js';
 import { FORECAST_TOOLS, forecastShapes, initForecast, profileHandles } from './forecasttools.js';
-import { visibleOn, templateFor, openDrawingSettings, levelsOf, opt, elliottLabels } from './drawing-settings.js';
+import { PATTERN_TOOLS, patternShapes } from './patterntools.js';
+import { SHAPE_TOOLS, figureShapes, tidyStroke } from './shapetools.js';
+import { NOTE_TOOLS, noteShapes, onImageReady, dockTable, moveTable } from './notetools.js';
+import { bounds, layoutText, fontOf } from './drawkit.js';
+import { visibleOn, templateFor, openDrawingSettings, levelsOf, opt, sizeOf, elliottLabels } from './drawing-settings.js';
+import { openNote, pickArt, pickImage, closeArt } from './drawing-edit.js';
 import { guarded } from './bxchart/helpers/guarded.js';
 
-/** Formfunktion der Werkzeuge aus fibtools.js / linetools.js (sonst null). */
-const shapeFn = (type) => (EXTRA_TOOLS[type] ? extraShapes : LINE_TOOLS[type] ? lineShapes : FORECAST_TOOLS[type] ? forecastShapes : null);
+/** Formfunktion der Werkzeuge aus den eigenen Dateien (sonst null: hier in #draw und #hitShape). */
+const SHAPES = [[EXTRA_TOOLS, extraShapes], [LINE_TOOLS, lineShapes], [FORECAST_TOOLS, forecastShapes], [PATTERN_TOOLS, patternShapes], [SHAPE_TOOLS, figureShapes], [NOTE_TOOLS, noteShapes]];
+const shapeFn = (type) => SHAPES.find(([tools]) => tools[type])?.[1] || null;
 
 const ICON = (d, extra = '') => `<svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}${extra}</svg>`;
 const DOT = (x, y) => `<circle cx="${x}" cy="${y}" r="2" fill="currentColor"/>`;
@@ -32,14 +38,15 @@ export const TOOLS = {
   measure: { n: 2, label: tr('Preis- und Zeitbereich'), icon: ICON('<path d="M14 4v20M9 9l5-5 5 5M9 19l5 5 5-5"/>') },
   long: { n: 1, label: tr('Long-Position'), icon: ICON('<rect x="5" y="5" width="18" height="9" fill="currentColor" opacity=".25"/><rect x="5" y="14" width="18" height="6"/><path d="M5 14h18"/>') },
   short: { n: 1, label: tr('Short-Position'), icon: ICON('<rect x="5" y="8" width="18" height="6"/><rect x="5" y="14" width="18" height="9" fill="currentColor" opacity=".25"/><path d="M5 14h18"/>') },
-  text: { n: 1, label: 'Text', icon: ICON('<path d="M7 7h14M14 7v15"/>') },
+  text: { n: 1, edit: 'text', ask: true, must: true, label: 'Text', icon: ICON('<path d="M7 7h14M14 7v15"/>') },
   elliott5: { n: 6, label: tr('Elliott-Impulswellen (1·2·3·4·5)'), labels: ['0', '1', '2', '3', '4', '5'], icon: ICON('<path d="M3 22l5-9 4 4 6-12 3 6 4-5"/>') },
   elliott3: { n: 4, label: tr('Elliott-Korrekturwellen (A·B·C)'), labels: ['0', 'A', 'B', 'C'], icon: ICON('<path d="M4 6l7 12 5-6 7 12"/>') },
   elliottTri: { n: 6, label: tr('Elliott-Dreieckswellen (A·B·C·D·E)'), labels: ['0', 'A', 'B', 'C', 'D', 'E'], icon: ICON('<path d="M3 5l5 16 4-12 4 9 4-6 4 4"/>') },
   elliottWXY: { n: 4, label: tr('Elliott-Doppelkombination (W·X·Y)'), labels: ['0', 'W', 'X', 'Y'], icon: ICON('<path d="M4 6l6 9 5-4 9 12"/>') },
+  elliottWXYXZ: { n: 6, label: tr('Elliott-Dreifachkombination (W·X·Y·X·Z)'), labels: ['0', 'W', 'X', 'Y', 'X', 'Z'], icon: ICON('<path d="M3 5l4 7 4-3 5 8 3-3 6 9"/>') },
 };
 
-Object.assign(TOOLS, LINE_TOOLS, EXTRA_TOOLS, FORECAST_TOOLS); // weitere Fibonacci- und Gann-Werkzeuge
+Object.assign(TOOLS, ...SHAPES.map(([tools]) => tools));
 
 export const COLORS = ['#2962ff', '#f23645', '#089981', '#ff9800', '#9c27b0', '#00bcd4', '#e91e63', '#787b86', '#000000', '#ffffff'];
 // Griffe (Ziehpunkte) der Zeichnungen und Elliott-Wellen: Radius in px (früher 5 – mit Maus und Finger schwer zu treffen)
@@ -81,12 +88,11 @@ export class Drawings extends Emitter {
    * @param view ChartView
    * @param area Element, das den Chart enthält (bekommt die Zeiger-Ereignisse)
    */
-  constructor(view, area, textInput) {
+  constructor(view, area) {
     super();
     this.view = view;
     this.measure = document.createElement('canvas').getContext('2d'); // nur um Textbreiten zu messen
     this.area = area;
-    this.textInput = textInput;
     this.items = [];
     this.waves = null; // Wellen der Engine (nicht gespeichert)
     this.autoFibs = null; // Fibonacci-Werkzeuge der laufenden Wellen (nicht gespeichert)
@@ -98,6 +104,8 @@ export class Drawings extends Emitter {
     this.selectedId = null;
     this.hoverId = null;
     this.draft = null;
+    this.stroke = null; // Freihand-Strich, solange gedrückt ist: { pointer }
+    this.stamp = null; // Emoji, Sticker, Icon oder Bild, das der nächste Klick setzt
     this.drag = null;
     this.waveDrag = null; // Elliott-Wellenpunkt, der gerade verschoben wird
     this.hoverWave = null; // Wellenpunkt in Mausnähe (Griffe zeigen)
@@ -121,13 +129,15 @@ export class Drawings extends Emitter {
 
     this.#bindEvents();
     // Zeichnungen des aktuellen Symbols wurden auf einem anderen Gerät geändert (boot.js): übernehmen,
-    // außer während hier gerade gezeichnet/verschoben wird (dann gilt der eigene Stand)
+    // außer während hier gerade gezeichnet, verschoben oder geschrieben wird (dann gilt der eigene Stand)
     addEventListener('fv-store', (e) => {
-      if (e.detail.key !== 'drawings2.' + this.symbol || this.drag || this.draft) return;
+      if (e.detail.key.startsWith('drawimg.')) return this.changed(); // Bild einer Zeichnung ist angekommen
+      if (e.detail.key !== 'drawings2.' + this.symbol || this.drag || this.draft || this.#editor) return;
       this.items = store.get(e.detail.key, []);
       if (this.selectedId && !this.selected) this.select(null);
       this.changed();
     });
+    onImageReady(() => this.changed());
     // In den Chart einbauen: er malt die Zeichnungen bei jedem Bild mit (Verschieben, Zoomen, neue Kurse).
     // #redraw() malt nur sie neu, wenn sich am Chart selbst nichts geändert hat.
     this.#redraw = view.chart.panes()[0].setDrawings({
@@ -137,6 +147,10 @@ export class Drawings extends Emitter {
     });
   }
   #redraw = null;
+  #editor = null; // offene Texteingabe: { close(ok) }
+  #editorAt = 0; // seit wann (ms)
+  #doneAt = 0; // wann zuletzt ein Linienzug beendet wurde (ms)
+  #picking = 0; // zählt die Auswahl von Emoji, Sticker, Icon, Bild
 
   // ================================================================ Zustand
   get selected() { return this.items.find((d) => d.id === this.selectedId) || null; }
@@ -148,17 +162,20 @@ export class Drawings extends Emitter {
   }
 
   load(symbol) {
+    this.#editor?.close(true); // gehört noch zum alten Symbol
     this.symbol = symbol;
     let items = store.get('drawings2.' + symbol, null);
     if (!items) items = migrateOld(store.get('drawings.' + symbol, []));
     this.items = items;
     this.selectedId = null;
     this.draft = null;
+    this.stroke = null;
     this.undoStack = [];
     this.redoStack = [];
     this.changed();
     this.emit('selection', null);
     this.emit('history');
+    this.emit('open-end');
   }
 
   #save() {
@@ -195,19 +212,35 @@ export class Drawings extends Emitter {
   }
 
   setTool(tool) {
-    this.tool = TOOLS[tool] ? tool : 'cursor';
+    const kind = TOOLS[tool]?.pick, turn = ++this.#picking;
+    if (!kind) return this.#hold(TOOLS[tool] ? tool : 'cursor');
+    // Emoji, Sticker, Icon, Bild: erst auswählen, dann setzen
+    this.#hold('cursor');
+    const r = this.view.mainPaneRect();
+    (kind === 'image' ? pickImage(Math.min(r.w, r.h * 1.5)) : pickArt(kind, { anchor: this.toolAnchor?.(tool) })).then((v) => {
+      if (v && turn === this.#picking) this.#hold(tool, kind === 'image' ? v : { [kind === 'emoji' ? 'emoji' : 'art']: v });
+    });
+  }
+
+  /** Werkzeug in die Hand nehmen; stamp: was gesetzt wird (Emoji, Sticker, Icon, Bild). */
+  #hold(tool, stamp = null) {
+    this.#editor?.close(true);
+    closeArt();
+    this.tool = tool;
+    this.stamp = stamp;
     this.draft = null;
-    this.#hideText();
+    this.stroke = null;
     if (this.tool !== 'cursor' && this.selectedId) this.select(null);
     this.area.classList.toggle('drawing', this.tool !== 'cursor');
     // Touch-Gerät: Fadenkreuz in der Chart-Mitte erscheinen lassen
     this.aimDrag = null;
-    if (this.tool !== 'cursor' && matchMedia('(pointer: coarse)').matches) {
+    if (this.tool !== 'cursor' && !TOOLS[tool].free && matchMedia('(pointer: coarse)').matches) {
       const r = this.view.mainPaneRect();
       this.aim = { x: r.w / 2, y: r.h / 2 };
     } else this.aim = null;
     this.changed();
     this.emit('tool', this.tool);
+    this.emit('open-end');
   }
 
   setMagnet(on) {
@@ -321,6 +354,7 @@ export class Drawings extends Emitter {
     const step = this.view.barStep() * 5;
     const c = { ...JSON.parse(JSON.stringify(d)), id: ++uid };
     c.points.forEach((p) => (p.time += step));
+    if (c.pos) c.pos = moveTable(c, this.view, c.pos, 24, 24); // am Bildschirm festgehaltene Tabelle
     this.items.push(c);
     this.#save();
     this.select(c.id);
@@ -376,6 +410,30 @@ export class Drawings extends Emitter {
     return { time: p.time, price: p.price, span: this.view.barStep() };
   }
 
+  /** Zeit an einer logischen Position, genauer als ganze Kerzen (kurze Kerzen: mit Bruchteilen von Sekunden). */
+  #fineTime(l) {
+    const v = this.view, i = Math.floor(l), a = v.logicalToTime(i), b = v.logicalToTime(i + 1);
+    const time = a + (l - i) * (b - a);
+    return v.barStep() < 3600 ? +time.toFixed(2) : Math.round(time);
+  }
+
+  /** Genaue Stelle ohne Einrasten: { time, price }. */
+  #finePoint(x, y) {
+    const p = this.view.fromXY(x, y, false);
+    return p && { time: this.#fineTime(p.logical), price: +p.price.toFixed(this.view.precision + 2) };
+  }
+
+  /** Setzt dieses Werkzeug seine Punkte frei? snap: false nie auf Kerzen, smooth nur mit eingeschaltetem Magnet. */
+  #loose(type) {
+    const def = TOOLS[type];
+    return !!def && (def.snap === false || (def.smooth && !this.magnet));
+  }
+
+  /** Mauspunkt -> Punkt für dieses Werkzeug. */
+  #toolPoint(type, pt) {
+    return this.#loose(type) ? this.#finePoint(pt.x, pt.y) : this.#chartPoint(pt);
+  }
+
   #bindEvents() {
     const area = this.area;
     // Der Chart darf nicht schwenken, wenn wir die Geste übernehmen.
@@ -391,6 +449,14 @@ export class Drawings extends Emitter {
     area.addEventListener('pointerdown', (e) => this.#onDown(e), true);
     area.addEventListener('pointermove', (e) => this.#onMove(e), true);
     window.addEventListener('pointerup', (e) => this.#onUp(e), true);
+    // Freihand-Strich: weiter verfolgen, wenn der Zeiger den Chart verlässt; bricht der Browser ab, bleibt das Gezeichnete
+    window.addEventListener('pointermove', (e) => { if (this.stroke && !area.contains(e.target)) this.#onMove(e); }, true);
+    window.addEventListener('pointercancel', (e) => { if (this.stroke?.pointer === e.pointerId) this.#onUp(e); }, true);
+    area.addEventListener('contextmenu', (e) => { // Rechtsklick beendet einen Linienzug
+      if (!TOOLS[this.tool].multi || !this.draft) return;
+      e.preventDefault();
+      this.finish();
+    }, true);
     area.addEventListener('dblclick', (e) => this.#onDblClick(e), true);
     area.addEventListener('pointerleave', () => {
       this.mouse = null;
@@ -420,13 +486,30 @@ export class Drawings extends Emitter {
 
   #onDown(e) {
     this.touch = e.pointerType === 'touch' || e.pointerType === 'pen'; // für die Größe des Trefferbereichs der Griffe
+    if (this.stroke) { // zweiter Finger beim freien Zeichnen: Strich verwerfen, der Chart darf zoomen
+      this.stroke = this.draft = null;
+      this.owning = false;
+      return this.changed();
+    }
     if (e.button !== 0 || !this.#fromChart(e)) return;
+    if (this.#editor) { // Klick in den Chart beendet die Texteingabe (nicht der zweite Klick eines Doppelklicks)
+      this.#take(e);
+      if (performance.now() - this.#editorAt > 400) this.#editor.close(true);
+      return;
+    }
     const pt = this.view.localPoint(e);
     if (!this.#inMainPane(pt)) return;
     this.down = { ...pt, moved: false };
 
     if (this.tool !== 'cursor') {
       this.#take(e);
+      if (TOOLS[this.tool].free) { // Pinsel, Leuchtstift: zeichnen, solange gedrückt ist (auch mit dem Finger)
+        this.stroke = { pointer: e.pointerId };
+        this.draft = { type: this.tool, points: [this.#toolPoint(this.tool, pt)] };
+        this.stroke.last = pt;
+        this.changed();
+        return;
+      }
       if (e.pointerType === 'touch' || e.pointerType === 'pen') {
         // Touch: nicht hier setzen – Wischen verschiebt das Fadenkreuz, Tippen setzt (#onUp)
         if (!this.aim) {
@@ -475,12 +558,15 @@ export class Drawings extends Emitter {
       if (d.locked) return; // gesperrt: nur auswählen
       // Volumenprofile, verankerter VWAP: Klick auf den Körper wählt nur aus – verschieben nur über die Griffe
       if (hit.handle < 0 && (HANDLE_ONLY.has(d.type) || this.custom?.has(d.type))) return; // Options-Levels: Preis kommt aus den Daten
-      const at = hit.label ? this.view.toXY(d.points[hit.handle]) : null;
+      const at = hit.label ? this.view.toXY(d.points[hit.handle]) : TOOLS[d.type]?.drag && hit.handle >= 0 ? this.#handles(d)[hit.handle] : null;
+      const orig = JSON.parse(JSON.stringify(d));
       this.drag = {
         id: d.id,
         handle: hit.handle,
         start: this.view.fromXY(pt.x, pt.y, false),
-        orig: JSON.parse(JSON.stringify(d.points)),
+        px: pt,
+        copy: orig, // Zeichnung vor dem Ziehen
+        orig: orig.points,
         snap: false,
         // an der Zahl gegriffen: der Punkt hält seinen Abstand zum Finger/Zeiger (springt nicht unter ihn)
         label: hit.label ? hit.handle : null,
@@ -499,6 +585,7 @@ export class Drawings extends Emitter {
     const pt = this.view.localPoint(e);
     this.mouse = pt;
     if (this.down && Math.hypot(pt.x - this.down.x, pt.y - this.down.y) > 4) this.down.moved = true;
+    if (this.stroke) return this.#strokeTo(e);
 
     if (this.aimDrag) {
       // Fadenkreuz um die Fingerbewegung verschieben (im Chartbereich halten)
@@ -509,7 +596,7 @@ export class Drawings extends Emitter {
         y: Math.min(Math.max(a.ay + pt.y - a.y, 0), r.h - 1),
       };
       if (this.draft) {
-        const cp = this.#chartPoint(this.aim);
+        const cp = this.#toolPoint(this.draft.type, this.aim);
         if (cp) this.draft.points[this.draft.points.length - 1] = cp;
       }
       this.changed();
@@ -522,7 +609,7 @@ export class Drawings extends Emitter {
     }
 
     if (this.draft) {
-      const cp = this.#chartPoint(pt);
+      const cp = this.#toolPoint(this.draft.type, pt);
       if (cp) this.draft.points[this.draft.points.length - 1] = cp;
       this.changed();
       return;
@@ -559,7 +646,42 @@ export class Drawings extends Emitter {
     if (this.tool !== 'cursor') this.changed();
   }
 
+  /** Freihand: Zeigerbewegung (mit allen Zwischenschritten) an den Strich hängen. */
+  #strokeTo(e) {
+    const s = this.stroke, r = this.view.mainPaneRect();
+    if (e.pointerId !== s.pointer) return;
+    const all = e.getCoalescedEvents?.();
+    for (const ev of all?.length ? all : [e]) {
+      const q = this.view.localPoint(ev), p = { x: Math.max(0, Math.min(q.x, r.w)), y: Math.max(0, Math.min(q.y, r.h)) };
+      if (Math.hypot(p.x - s.last.x, p.y - s.last.y) < 1.5) continue;
+      const cp = this.#toolPoint(this.draft.type, p);
+      if (!cp) continue;
+      s.last = p;
+      this.draft.points.push(cp);
+    }
+    this.changed();
+  }
+
+  /** Strich fertig: glätten, ausdünnen und speichern. Das Werkzeug bleibt in der Hand (gleich weiterzeichnen). */
+  #endStroke() {
+    const { type, points } = this.draft;
+    this.stroke = this.draft = null;
+    const px = points.map((p) => this.view.toXY(p));
+    if (px.every(Boolean)) {
+      this.#snapshot();
+      this.items.push(this.#newDrawing(type, tidyStroke(px).map((p) => this.#finePoint(p.x, p.y))));
+      this.#save();
+    }
+    this.changed();
+  }
+
   #onUp(e) {
+    if (this.stroke) {
+      if (e.pointerId !== this.stroke.pointer) return;
+      this.owning = false;
+      this.down = null;
+      return this.#endStroke();
+    }
     const down = this.down;
     this.down = null;
     // Touch: kurzes Antippen einer Zeichnung (ohne Wischen, nicht gehalten) wählt sie aus
@@ -584,12 +706,13 @@ export class Drawings extends Emitter {
       this.changed();
     }
     if (this.drag) {
-      const d = this.selected;
-      if (d && JSON.stringify(d.points) !== JSON.stringify(this.drag.orig)) {
-        const now = d.points;
-        d.points = this.drag.orig;
+      const d = this.selected, was = this.drag.copy;
+      const place = (x) => ({ points: x.points, opts: x.opts, pos: x.pos }); // was sich beim Ziehen ändern kann
+      if (d && JSON.stringify(place(d)) !== JSON.stringify(place(was))) {
+        const now = place(d);
+        Object.assign(d, place(was));
         this.#snapshot();
-        d.points = now;
+        Object.assign(d, now);
         this.#save();
       }
       this.drag = null;
@@ -598,34 +721,38 @@ export class Drawings extends Emitter {
     // Ziehen beim Anlegen: 2-Punkt-Werkzeug mit gedrückter Maus aufziehen
     if (this.draft && down?.moved && TOOLS[this.draft.type].n === 2 && this.draft.points.length === 2) {
       this.#commitDraft();
-    }
+    } else if (this.draft && down?.moved && TOOLS[this.draft.type].multi) this.#placePoint(this.mouse); // Linienzug: Strecke aufgezogen
     this.owning = false;
   }
 
   #onDblClick(e) {
-    if (this.tool !== 'cursor' || !this.#fromChart(e)) return;
+    // Doppelklick, der gerade einen Linienzug beendet oder eine Notiz gesetzt hat, ist schon verbraucht
+    if (this.tool !== 'cursor' || !this.#fromChart(e) || this.#editor || performance.now() - this.#doneAt < 500) return;
     const pt = this.view.localPoint(e);
     const hit = this.#hitTest(pt);
     const d = hit && this.items.find((x) => x.id === hit.id);
-    if (d?.type === 'text') this.editText(d);
-    else if (d) {
-      this.select(d.id);
-      this.openSettings();
-    }
+    if (!d) return;
+    if (d.id !== this.selectedId) this.select(d.id);
+    if (TOOLS[d.type]?.edit === 'text') this.edit(d);
+    else this.openSettings();
   }
 
-  /** Einstellungsdialog der ausgewählten Zeichnung (Vorschau sofort, Abbrechen nimmt zurück). */
-  openSettings() {
+  /**
+   * Einstellungsdialog der ausgewählten Zeichnung (Vorschau sofort, Abbrechen nimmt zurück).
+   * fresh: gerade erst gesetzt (Tabelle, Karten) – Abbrechen entfernt sie wieder.
+   */
+  openSettings({ fresh = false } = {}) {
     const d = this.selected;
     if (!d) return;
     const orig = JSON.parse(JSON.stringify(d));
-    this.#snapshot();
+    if (!fresh) this.#snapshot();
     const undoLen = this.undoStack.length;
     const apply = (patch) => {
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined) delete d[k];
         else d[k] = v;
       }
+      dockTable(d, this.view); // Tabelle: „am Bildschirm festhalten“ umgeschaltet
       this.changed();
     };
     openDrawingSettings(d, {
@@ -637,6 +764,7 @@ export class Drawings extends Emitter {
         this.emit('selection', this.selected);
       },
       cancel: () => {
+        if (fresh) return this.#discard(d);
         for (const k of Object.keys(d)) delete d[k];
         Object.assign(d, orig);
         if (this.undoStack.length === undoLen) this.undoStack.pop(); // keine Änderung -> kein Rückgängig-Schritt
@@ -652,34 +780,84 @@ export class Drawings extends Emitter {
   #placePoint(pt) {
     const type = this.tool;
     const def = TOOLS[type];
-    const cp = this.#chartPoint(pt);
+    const cp = this.#toolPoint(type, pt);
     if (!cp) return;
 
     if (def.n === 1) {
-      if (type === 'text') return this.#askText(pt, cp);
       const d = this.#newDrawing(type, [cp]);
       if (type === 'long' || type === 'short') this.#initPosition(d);
-      this.#commit(d);
+      this.#create(d);
       return;
     }
     if (!this.draft) {
       this.draft = { type, points: [cp, { ...cp }] };
     } else {
-      this.draft.points[this.draft.points.length - 1] = cp;
-      if (this.draft.points.length >= def.n) return this.#commitDraft();
-      this.draft.points.push({ ...cp });
+      const pts = this.draft.points;
+      if (def.multi) {
+        // Linienzug: Klick auf den letzten Punkt (auch als Doppelklick) beendet ihn, auf den ersten schließt ihn zur Fläche
+        const n = pts.length - 1; // der letzte Punkt folgt nur dem Zeiger
+        const near = (p) => {
+          const q = this.view.toXY(p);
+          return !!q && Math.hypot(q.x - pt.x, q.y - pt.y) <= (this.touch ? 22 : 8);
+        };
+        if (near(pts[n - 1])) return n > 1 ? this.finish() : undefined;
+        if (type === 'polyline' && n > 2 && near(pts[0])) {
+          pts.splice(n, 1, { ...pts[0] }, cp);
+          return this.finish();
+        }
+      }
+      pts[pts.length - 1] = cp;
+      if (pts.length >= def.n) return this.#commitDraft();
+      pts.push({ ...cp });
     }
     this.changed();
+    this.emit('open-end');
+  }
+
+  /** Läuft gerade etwas ohne festes Ende (Pinsel, Linienzug)? Hinweis neben dem Knopf „Fertig“ (drawing-edit.js), sonst null. */
+  get openEnd() {
+    const def = TOOLS[this.tool];
+    if (def.free) return { hint: tr('Gedrückt halten und zeichnen') };
+    const n = def.multi && this.draft ? this.draft.points.length - 1 : 0;
+    return n > 1 ? { hint: tr('{n} Punkte', { n }) } : null;
+  }
+
+  /** „Fertig“: Linienzug mit den gesetzten Punkten abschließen bzw. das freie Zeichnen beenden. */
+  finish() {
+    if (TOOLS[this.tool].multi && this.draft?.points.length > 2) {
+      this.draft.points.pop();
+      this.#doneAt = performance.now();
+      this.#commitDraft();
+    } else this.setTool('cursor');
   }
 
   #commitDraft() {
     const { type, points } = this.draft;
     this.draft = null;
+    this.emit('open-end');
     // zwei gleiche Punkte ergeben keine Linie
     if (points.length === 2 && points[0].time === points[1].time && points[0].price === points[1].price && type !== 'measure') return this.changed();
     const d = this.#newDrawing(type, points);
     initForecast(d, this.view); // z. B. Kerzenmuster: markierte Kerzen kopieren
+    this.#create(d);
+  }
+
+  /** Gesetzte Zeichnung ergänzen (Kurvenpunkte, leere Tabelle …), anlegen und gleich nach ihrem Inhalt fragen. */
+  #create(d) {
+    const def = TOOLS[d.type];
+    def.init?.(d, this.view, (x, y) => this.#finePoint(x, y));
+    dockTable(d, this.view);
     this.#commit(d);
+    if (def.ask) this.edit(d, { fresh: true });
+  }
+
+  /** Gerade erst gesetzte Zeichnung wieder entfernen, als wäre nichts gewesen. */
+  #discard(d) {
+    this.items = this.items.filter((x) => x.id !== d.id);
+    this.undoStack.pop();
+    this.#save();
+    this.select(null);
+    this.emit('history');
   }
 
   /** Mehrere fertige Zeichnungen auf einmal anlegen (ein Rückgängig-Schritt), z. B. aus der Elliott-Analyse. */
@@ -699,11 +877,16 @@ export class Drawings extends Emitter {
     this.#commit({ id: ++uid, ...structuredClone(obj), ...(tpl ? structuredClone(tpl) : {}) });
   }
 
-  #newDrawing(type, points) {
-    const dark = this.view.theme.bg === '#000000';
-    const color = type === 'fib' || type === 'fibext' ? '#787b86' : dark ? '#ffffff' : COLORS[0];
+  #newDrawing(type, points, id = ++uid) {
+    const dark = this.view.theme.bg === '#000000', def = TOOLS[type];
+    const color = def.color || (type === 'fib' || type === 'fibext' ? '#787b86' : dark ? '#ffffff' : COLORS[0]);
     const tpl = templateFor(type);
-    return { id: ++uid, type, points: points.map((p) => ({ time: p.time, price: p.price, ...(p.span ? { span: p.span } : {}) })), color, width: 2, style: 'solid', ...(tpl ? structuredClone(tpl) : {}) };
+    // Pinsel, Leuchtstift: der nächste Strich sieht aus wie der letzte
+    const last = def.free ? this.items.findLast((x) => x.type === type) : null;
+    return {
+      id, type, points: points.map((p) => ({ time: p.time, price: p.price, ...(p.span ? { span: p.span } : {}) })), color, width: 2, style: 'solid',
+      ...structuredClone(this.tool === type ? this.stamp : null), ...(tpl ? structuredClone(tpl) : {}), ...(last ? { color: last.color, width: last.width, style: last.style } : {}),
+    };
   }
 
   #commit(d) {
@@ -725,60 +908,66 @@ export class Drawings extends Emitter {
     d.points = [p0, { time: end, price: p0.price + dir * range * 0.1 }, { time: p0.time, price: p0.price - dir * range * 0.05 }];
   }
 
-  #askText(pt, cp) {
-    const inp = this.textInput;
-    inp.value = '';
-    inp.hidden = false;
-    inp.style.left = pt.x + this.view.paneLeft + 'px';
-    inp.style.top = pt.y - 14 + 'px';
-    inp.placeholder = tr('Text eingeben, Enter');
-    setTimeout(() => inp.focus());
-    this.#textDone = (ok) => {
-      const text = inp.value.trim();
-      this.#hideText();
-      if (ok && text) {
-        const d = this.#newDrawing('text', [cp]);
-        d.text = text;
-        this.#commit(d);
-      } else this.setTool('cursor');
-    };
+  /**
+   * Inhalt einer Zeichnung bearbeiten: Text, Tabelle, Karte, Emoji, Bild … (Stift in der Auswahl-Leiste, Doppelklick).
+   * fresh: gerade erst gesetzt; anchor: Knopf, neben dem die Auswahl erscheint
+   */
+  edit(d = this.selected, { fresh = false, anchor = null } = {}) {
+    const def = TOOLS[d?.type];
+    if (def?.edit === 'text') this.#editText(d, fresh);
+    else if (def?.edit === 'pick') this.#repick(d, def.pick, anchor);
+    else if (def?.edit) this.openSettings({ fresh });
   }
 
-  editText(d) {
-    const xy = this.view.toXY(d.points[0]);
-    if (!xy) return;
-    const inp = this.textInput;
-    inp.value = d.text || '';
-    inp.hidden = false;
-    inp.style.left = xy.x + this.view.paneLeft + 'px';
-    inp.style.top = xy.y - 14 + 'px';
-    setTimeout(() => {
-      inp.focus();
-      inp.select();
+  #editText(d, fresh) {
+    const { must } = TOOLS[d.type], before = d.text || '';
+    const set = (s) => { if (s) d.text = s; else delete d.text; };
+    this.#editorAt = performance.now();
+    this.#editor = openNote({
+      area: this.area, chart: this.view.el, value: before,
+      placeholder: must ? tr('Text eingeben') : tr('Text (muss nicht sein)'),
+      place: () => this.#outline(d),
+      onInput: (s) => {
+        set(s);
+        this.changed();
+      },
+      onDone: (ok, text) => {
+        this.#editor = null;
+        set(before);
+        if (ok && text !== before && (text || !must)) {
+          if (!fresh) this.#snapshot(); // sonst gehört der Text zum Anlegen
+          set(text);
+          this.#save();
+        } else if (fresh && must) return this.#discard(d);
+        this.changed();
+      },
     });
-    this.#textDone = (ok) => {
-      const text = inp.value.trim();
-      this.#hideText();
-      if (ok && text && text !== d.text) this.styleSelected({ text });
-    };
+    this.changed();
   }
 
-  #textDone = null;
-  #hideText() {
-    this.textInput.hidden = true;
-    this.#textDone = null;
+  /** Anderes Emoji, anderer Sticker, anderes Icon oder Bild. */
+  async #repick(d, kind, anchor) {
+    const v = await (kind === 'image' ? pickImage() : pickArt(kind, { anchor, current: d.emoji || d.art }));
+    if (!v || !this.items.some((x) => x.id === d.id)) return;
+    if (this.selectedId !== d.id) this.select(d.id);
+    this.styleSelected(kind === 'image' ? { img: v.img, ratio: v.ratio } : { [kind === 'emoji' ? 'emoji' : 'art']: v });
   }
-  textKey(e) {
-    if (!this.#textDone) return;
-    if (e.key === 'Enter') this.#textDone(true);
-    else if (e.key === 'Escape') this.#textDone(false);
-  }
-  textBlur() {
-    this.#textDone?.(true);
+
+  /** Umriss einer Zeichnung in Pixeln von area: { x0, y0, x1, y1 } (für die Texteingabe). */
+  #outline(d) {
+    const xy = d.points.map((p) => this.view.toXY(p));
+    if (xy.some((p) => !p)) return null;
+    const pts = [...xy];
+    if (d.type === 'text') pts.push(...textBox(d, xy[0]));
+    else for (const s of shapeFn(d.type)(this.#env(d, xy))) if (s.k === 'hot') pts.push(...s.pts);
+    const b = bounds(pts), a = this.area.getBoundingClientRect(), v = this.view.el.getBoundingClientRect();
+    const dx = v.left - a.left + this.view.paneLeft, dy = v.top - a.top;
+    return { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy };
   }
 
   cancel() {
-    if (this.draft || this.tool !== 'cursor') this.setTool('cursor');
+    if (TOOLS[this.tool].multi && this.draft?.points.length > 2) this.finish(); // Esc beendet einen Linienzug
+    else if (this.draft || this.tool !== 'cursor') this.setTool('cursor');
     else this.select(null);
   }
 
@@ -786,11 +975,17 @@ export class Drawings extends Emitter {
   #dragTo(pt) {
     const d = this.selected;
     if (!d) return;
-    const g = this.drag;
-    if (g.handle >= 0) {
-      const cp = this.#chartPoint(g.off ? { x: pt.x + g.off.x, y: pt.y + g.off.y } : pt);
+    const g = this.drag, def = TOOLS[d.type];
+    if (d.pos) d.pos = moveTable(d, this.view, g.copy.pos, pt.x - g.px.x, pt.y - g.px.y); // am Bildschirm festgehaltene Tabelle
+    else if (g.handle >= 0) {
+      const p = g.off ? { x: pt.x + g.off.x, y: pt.y + g.off.y } : pt;
+      const cp = this.#toolPoint(d.type, p);
       if (!cp) return;
       const pts = g.orig.map((p) => ({ ...p }));
+      if (def?.drag) { // eigene Griffe (Größe, Drehung, Höhe …)
+        Object.assign(d, def.drag(this.#env(g.copy, g.orig.map((q) => this.view.toXY(q))), g.handle, cp, p));
+        return this.changed();
+      }
       if ((d.type === 'long' || d.type === 'short')) {
         if (g.handle === 0) { // Einstieg: Preis + Startzeit
           pts[0] = cp;
@@ -804,10 +999,11 @@ export class Drawings extends Emitter {
     } else {
       const now = this.view.fromXY(pt.x, pt.y, false);
       if (!now || !g.start) return;
-      const dl = Math.round(now.logical - g.start.logical);
+      const step = now.logical - g.start.logical, dl = this.#loose(d.type) ? step : Math.round(step);
       const dp = now.price - g.start.price;
+      const fine = def?.smooth || def?.snap === false;
       d.points = g.orig.map((p) => ({
-        time: this.view.logicalToTime(this.view.timeToLogical(p.time) + dl),
+        time: fine ? this.#fineTime(this.view.timeToLogical(p.time) + dl) : this.view.logicalToTime(this.view.timeToLogical(p.time) + dl),
         price: p.price + dp,
         ...(p.span ? { span: p.span } : {}),
       }));
@@ -873,7 +1069,10 @@ export class Drawings extends Emitter {
     if (this.custom?.has(d.type)) return []; // Options-Levels: keine Griffe
     const ph = profileHandles(d, this.view); // Volumenprofile: Ecken oben links / unten rechts
     if (ph) return ph;
+    const def = TOOLS[d.type];
+    if (def?.free || d.pos) return []; // Freihand, festgehaltene Tabelle: nur als Ganzes verschieben
     const xy = d.points.map((p) => this.view.toXY(p));
+    if (def?.grips) return xy.every(Boolean) ? def.grips(this.#env(d, xy)) : [];
     if (d.type === 'hline') {
       const r = this.view.mainPaneRect();
       return xy[0] ? [{ x: r.w / 2, y: xy[0].y }] : [];
@@ -881,12 +1080,18 @@ export class Drawings extends Emitter {
     return xy;
   }
 
+  /** Was die Formfunktionen brauchen (fibtools.js, patterntools.js, shapetools.js, notetools.js …). at: Pixel -> Punkt ohne Einrasten. */
+  #env(d, xy) {
+    const sel = !!d.id && d.id === this.selectedId;
+    return { view: this.view, r: this.view.mainPaneRect(), xy, d, digits: this.view.precision, sel, hot: sel || (!!d.id && d.id === this.hoverId), at: (x, y) => this.#finePoint(x, y) };
+  }
+
   #hitShape(d, pt) {
     if (this.custom?.has(d.type)) return this.custom.hit(this.measure, d, this.view.mainPaneRect(), pt);
     const xy = d.points.map((p) => this.view.toXY(p));
     if (xy.some((p) => !p)) return false;
     const r = this.view.mainPaneRect();
-    if (shapeFn(d.type)) return hitExtra(shapeFn(d.type)({ view: this.view, r, xy, d, digits: this.view.precision }), pt, HIT);
+    if (shapeFn(d.type)) return hitExtra(shapeFn(d.type)(this.#env(d, xy)), pt, HIT);
     const [a, b, c] = xy;
     const near = (p, q) => distSeg(pt, p, q) <= HIT;
     switch (d.type) {
@@ -922,10 +1127,8 @@ export class Drawings extends Emitter {
       case 'long':
       case 'short':
         return inRect(pt, { x: a.x, y: b.y }, { x: b.x, y: c.y }, 2);
-      case 'text': {
-        const w = this.#textWidth(d);
-        return pt.x >= a.x - 4 && pt.x <= a.x + w + 4 && pt.y >= a.y - 18 && pt.y <= a.y + 6;
-      }
+      case 'text':
+        return pointInPoly(pt, textBox(d, a));
       default:
         if (d.type.startsWith('elliott')) {
           for (let i = 1; i < xy.length; i++) if (near(xy[i - 1], xy[i])) return true;
@@ -986,11 +1189,6 @@ export class Drawings extends Emitter {
     return c.y - (a.y + (b.y - a.y) * t);
   }
 
-  #textWidth(d) {
-    this.measure.font = `${12 + (d.width || 2) * 2}px -apple-system, Segoe UI, sans-serif`;
-    return this.measure.measureText(d.text || '').width;
-  }
-
   // ================================================================ Zeichnen
   /** Alle Zeichnungen malen (ruft der Chart auf, über Kerzen und Indikatoren). Pixel im Kursbereich. */
   #paint(ctx) {
@@ -1004,7 +1202,15 @@ export class Drawings extends Emitter {
     for (const d of this.items) {
       if (visibleOn(d, view.tf)) guarded(ctx, () => this.#draw(ctx, d, r, d.id === this.selectedId || d.id === this.hoverId));
     }
-    if (this.draft) guarded(ctx, () => this.#draw(ctx, { ...this.#newDrawing(this.draft.type, this.draft.points), draft: true }, r, true));
+    const draft = this.draft || this.#ghost();
+    if (draft) guarded(ctx, () => this.#draw(ctx, { ...this.#newDrawing(draft.type, draft.points, 0), draft: true }, r, true));
+  }
+
+  /** Emoji, Sticker, Icon oder Bild unter dem Zeiger, bis der Klick es setzt. */
+  #ghost() {
+    const pt = this.stamp && (this.aim || (this.touch ? null : this.mouse));
+    const cp = pt && this.#inMainPane(pt) ? this.#toolPoint(this.tool, pt) : null;
+    return cp && { type: this.tool, points: [cp] };
   }
 
   /** Was über dem Fadenkreuz liegt: Griffe und beim Zeichnen mit dem Finger der Zielpunkt. */
@@ -1033,7 +1239,7 @@ export class Drawings extends Emitter {
       return;
     }
     const r = view.mainPaneRect();
-    const cp = this.#chartPoint(pt);
+    const cp = this.#toolPoint(this.aim ? this.tool : this.drag ? this.selected?.type : null, pt);
     const xy = (cp && view.toXY(cp)) || pt;
     this.aimAt = xy;
     this.aimShown = true;
@@ -1085,7 +1291,7 @@ export class Drawings extends Emitter {
     if (this.custom?.has(d.type)) return this.custom.paint(ctx, d, r, emphasized);
     const xy = d.points.map((p) => this.view.toXY(p));
     if (xy.some((p) => !p)) return;
-    if (shapeFn(d.type)) return paintExtra(ctx, shapeFn(d.type)({ view: this.view, r, xy, d, digits: this.view.precision }), emphasized, d);
+    if (shapeFn(d.type)) return paintExtra(ctx, shapeFn(d.type)(this.#env(d, xy)), emphasized, d);
     const [a, b, c] = xy;
     ctx.save();
     this.#lineStyle(ctx, d);
@@ -1256,14 +1462,15 @@ export class Drawings extends Emitter {
         break;
       }
       case 'text': {
-        ctx.font = `${12 + (d.width || 2) * 2}px -apple-system, Segoe UI, sans-serif`;
+        const size = sizeOf(d), lay = layoutText(d.text || '', size, { max: Infinity });
+        ctx.font = fontOf(size);
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText(d.text || '', a.x, a.y);
+        lay.lines.forEach((s, i) => ctx.fillText(s, a.x, a.y + i * lay.lh));
         if (emphasized) {
           ctx.setLineDash([3, 3]);
           ctx.lineWidth = 1;
-          const w = this.#textWidth(d);
-          ctx.strokeRect(a.x - 4, a.y - 18 - d.width, w + 8, 24 + d.width);
+          const [p, , q] = textBox(d, a);
+          ctx.strokeRect(p.x, p.y, q.x - p.x, q.y - p.y);
         }
         break;
       }
@@ -1718,6 +1925,13 @@ export class Drawings extends Emitter {
 }
 
 // ================================================================ Geometrie
+/** Kasten eines Texts (Werkzeug „Text“): a = linkes Ende der Grundlinie seiner ersten Zeile. */
+function textBox(d, a) {
+  const size = sizeOf(d), lay = layoutText(d.text || '', size, { max: Infinity });
+  const y0 = a.y - size - 4, y1 = a.y + 6 + (lay.lines.length - 1) * lay.lh;
+  return [{ x: a.x - 4, y: y0 }, { x: a.x + lay.w + 4, y: y0 }, { x: a.x + lay.w + 4, y: y1 }, { x: a.x - 4, y: y1 }];
+}
+
 function distSeg(p, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const len = dx * dx + dy * dy;

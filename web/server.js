@@ -52,6 +52,7 @@ import * as engine from './engine.js';
 import * as markets from './datasource/markets.js';
 import * as options from './datasource/options.js';
 import { events as symbolEvents } from './datasource/events.js';
+import { xPost } from './datasource/xpost.js';
 import { initAccounts, handleAccounts, userOf, sessionOf, sessionAlive, onRevoke, ipOf, netOf, currentWatchlist, userValue } from './accounts.js';
 import { startCollector, collectorStatus, readDay, dayTimes } from './optcollector.js';
 import { startCandleCollector, olderBars, archiveFirst, markComplete, noteSymbol } from './candlecollector.js';
@@ -448,6 +449,10 @@ async function handleApi(url, res, req) {
     if (!q || q.length > 64) return sendJson(res, 400, { error: 'Suchtext fehlt' });
     if (type && !SEARCH_TYPES.has(type)) return sendJson(res, 400, { error: 'Ungültiger Typ' });
     return sendJson(res, 200, await source.search(q, type || undefined));
+  }
+  if (url.pathname === '/api/xpost') { // Inhalt eines X-Posts für die gleichnamige Zeichnung
+    const post = await xPost(url.searchParams.get('url'));
+    return post ? sendJson(res, 200, post) : sendJson(res, 404, { error: 'Post nicht gefunden' });
   }
   if (url.pathname === '/api/candles') {
     const symbol = url.searchParams.get('symbol');

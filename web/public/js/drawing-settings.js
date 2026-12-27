@@ -3,6 +3,7 @@
 import { t } from './i18n.js';
 import { store } from './util.js';
 import { openTabDialog } from './tabdialog.js';
+import { pickArt, artHtml, wireXPost } from './drawing-edit.js';
 
 // ---------------------------------------------------------------- Sichtbarkeit je Zeitrahmen
 export const TF_GROUPS = [['min', 'Minuten'], ['hour', 'Stunden'], ['day', 'Tage'], ['week', 'Wochen'], ['month', 'Monate']];
@@ -38,9 +39,12 @@ export const LEVELS = {
   gannbox: [L(0, C.grey), L(0.25, C.orange), L(0.382, C.orange), L(0.5, C.green), L(0.618, C.teal), L(0.75, C.cyan), L(1, C.grey)],
   gannsquare: [L(0, C.grey), L(0.25, C.orange), L(0.382, C.orange), L(0.5, C.green), L(0.618, C.teal), L(0.75, C.cyan), L(1, C.grey)],
   gannfixed: [L(0, C.grey), L(0.25, C.orange), L(0.382, C.orange), L(0.5, C.green), L(0.618, C.teal), L(0.75, C.cyan), L(1, C.grey)],
+  // Pitchforks: Abstand der Linien von der Mittellinie (1 = durch Punkt 2 und 3)
+  pitchfork: [L(0.25, C.orange, false), L(0.382, C.orange, false), L(0.5, C.teal), L(0.618, C.green, false), L(0.75, C.cyan, false), L(1, C.blue), L(1.5, C.purple, false), L(1.75, C.pink, false), L(2, C.red, false)],
   // Gann-Fächer: Steigung relativ zum 1×1 (0,125 = 1×8 … 8 = 8×1)
   gannfan: [L(0.125, C.red), L(0.25, C.orange), L(1 / 3, C.green), L(0.5, C.teal), L(1, C.blue), L(2, C.cyan), L(3, C.green), L(4, C.orange), L(8, C.red)],
 };
+for (const k of ['schiff', 'schiffmod', 'insidefork']) LEVELS[k] = LEVELS.pitchfork;
 /** Eingeschaltete Level einer Zeichnung: [{ v, color }]. */
 export const levelsOf = (d) => (d.levels || LEVELS[d.type] || []).filter((l) => l.on !== false);
 export const gannName = (r) => (r >= 1 ? `${+r.toFixed(2)}×1` : `1×${+(1 / r).toFixed(2)}`);
@@ -154,6 +158,19 @@ export const INPUTS = {
   gannfixed: [{ key: 'arcs', label: 'Bögen', type: 'bool', def: true }, { key: 'fan', label: 'Fächer', type: 'bool', def: true }],
 };
 INPUTS.fibext = INPUTS.fib;
+for (const k of ['pitchfork', 'schiff', 'schiffmod', 'insidefork']) INPUTS[k] = [{ key: 'extendLines', label: 'Linien verlängern', type: 'bool', def: true }];
+for (const k of ['cyclelines', 'timecycles']) INPUTS[k] = [{ key: 'both', label: 'In beide Richtungen', type: 'bool', def: false }];
+INPUTS.path = [{ key: 'endArrow', label: 'Pfeil am Ende', type: 'bool', def: true }, { key: 'startArrow', label: 'Pfeil am Anfang', type: 'bool', def: false }];
+INPUTS.note = [{ key: 'side', label: 'Lage', type: 'select', def: 'auto', options: [['auto', 'Automatisch'], ['up', 'Über dem Punkt'], ['down', 'Unter dem Punkt']] }];
+INPUTS.table = [
+  { key: 'header', label: 'Erste Zeile hervorheben', type: 'bool', def: true },
+  { key: 'fixed', label: 'Am Bildschirm festhalten (wandert nicht mit dem Chart)', type: 'bool', def: false },
+];
+const STAMP = (size) => [{ key: 'size', label: 'Größe (px)', type: 'number', def: size, min: 14, max: 800, step: 1 }, { key: 'angle', label: 'Drehung (°)', type: 'number', def: 0, min: 0, max: 359, step: 1 }];
+INPUTS.emoji = STAMP(44);
+INPUTS.sticker = STAMP(110);
+INPUTS.iconmark = STAMP(40);
+INPUTS.image = [{ key: 'size', label: 'Breite (px)', type: 'number', def: 240, min: 24, max: 2400, step: 1 }, { key: 'opacity', label: 'Deckkraft (%)', type: 'number', def: 100, min: 5, max: 100, step: 5 }];
 INPUTS.ray = INPUTS.trend;
 
 // ---------------------------------------------------------------- Elliott: Grad (Wellenebene)
@@ -225,7 +242,51 @@ const POSITION_STYLE = [
   { key: 'lossColor', label: 'Hintergrund Verlust (Stopp)', type: 'color', def: '#f23645' },
 ];
 const STYLE_EXTRA = { vprofile: PROFILE_STYLE, avprofile: AV_PROFILE_STYLE, long: POSITION_STYLE, short: POSITION_STYLE };
-for (const k of ['elliott5', 'elliott3', 'elliottTri', 'elliottWXY']) STYLE_EXTRA[k] = ELLIOTT_STYLE;
+for (const k of ['elliott5', 'elliott3', 'elliottTri', 'elliottWXY', 'elliottWXYXZ']) STYLE_EXTRA[k] = ELLIOTT_STYLE;
+
+// ---------------------------------------------------------------- Größe statt Linienstärke
+// Werkzeuge, bei denen die Stufe 1–4 (d.width) eine Größe meint: [Name des Felds, px je Stufe]
+const FONT_SIZE = ['Schriftgröße', (w) => 10 + w * 2];
+const SIZES = {
+  text: ['Schriftgröße', (w) => 12 + w * 2],
+  brush: ['Stiftbreite', (w) => [2, 3, 6, 10][w - 1]],
+  highlighter: ['Stiftbreite', (w) => 6 + w * 6],
+  arrowmarker: ['Größe', (w) => 12 + w * 8],
+  arrowup: ['Größe', (w) => 10 + w * 9],
+  arrowdown: ['Größe', (w) => 10 + w * 9],
+  flagmark: ['Größe', (w) => 22 + w * 8],
+  pin: ['Größe', (w) => 18 + w * 7],
+};
+for (const k of ['note', 'pricenote', 'callout', 'comment', 'pricelabel', 'signpost', 'table', 'xpost', 'idea']) SIZES[k] = FONT_SIZE;
+export const sizesOf = (type) => SIZES[type] || null;
+/** Größe einer Zeichnung in px. */
+export const sizeOf = (d) => SIZES[d.type][1](Math.max(1, Math.min(4, Math.round(Number(d.width)) || 2)));
+
+// ---------------------------------------------------------------- Eigener Inhalt (liegt direkt an der Zeichnung)
+/** Werkzeuge mit eigenem Text (Feld „Text“ im Reiter „Stil“). */
+const HAS_TEXT = new Set(['text', 'note', 'pricenote', 'pin', 'callout', 'comment', 'signpost', 'arrowmarker', 'arrowup', 'arrowdown']);
+const ART = (kind, key, label, none = false) => ({ key, label, type: 'art', show: (v) => (v ? artHtml(kind, v) : ''), open: (anchor, v) => pickArt(kind, { anchor, current: v, none }) });
+const CONTENT = {
+  signpost: [{ ...ART('emoji', 'emoji', 'Emoji', true), def: '📍' }],
+  emoji: [ART('emoji', 'emoji', 'Emoji')],
+  sticker: [ART('sticker', 'art', 'Sticker')],
+  iconmark: [ART('icon', 'art', 'Icon')],
+  table: [{ key: 'cells', type: 'table' }],
+  xpost: [
+    { key: 'link', label: 'Link zum Post', type: 'text', placeholder: 'https://x.com/…' },
+    { type: 'status' },
+    { key: 'author', label: 'Name', type: 'text' },
+    { key: 'handle', label: 'Benutzername', type: 'text' },
+    { key: 'text', label: 'Text', type: 'textarea' },
+    { key: 'when', label: 'Datum', type: 'text' },
+  ],
+  idea: [
+    { key: 'title', label: 'Titel', type: 'text' },
+    { key: 'side', label: 'Richtung', type: 'select', def: 'long', options: [['long', 'Long'], ['short', 'Short'], ['neutral', 'Neutral']] },
+    { key: 'text', label: 'Text', type: 'textarea' },
+    { key: 'link', label: 'Link', type: 'text', placeholder: 'https://…' },
+  ],
+};
 
 /** Wert einer Eingabe (gespeichert oder Standard). */
 const defCache = new Map(); // Werkzeug -> Map(Schlüssel -> Standardwert); wird beim Zeichnen sehr oft gebraucht
@@ -242,8 +303,15 @@ export function opt(d, key) {
 }
 
 // Werkzeuge mit Flächen bzw. Beschriftungen (für Stil-Schalter)
-const NO_FILL = new Set(['vprofile', 'avprofile', 'trend', 'ray', 'extended', 'arrow', 'hline', 'hray', 'vline', 'crossline', 'text', 'trendangle', 'infoline', 'gannfan', 'fibspiral', 'elliott5', 'elliott3', 'elliottTri', 'elliottWXY', 'barspattern', 'ghostfeed', 'optCallWall', 'optPutWall', 'optMaxPain', 'optProfile']);
-const NO_LABELS = new Set(['trend', 'ray', 'extended', 'arrow', 'vline', 'crossline', 'rect', 'channel', 'flattop', 'disjoint', 'sector', 'fibspiral', 'text', 'ghostfeed']);
+const NO_FILL = new Set(['vprofile', 'avprofile', 'trend', 'ray', 'extended', 'arrow', 'hline', 'hray', 'vline', 'crossline', 'text', 'trendangle', 'infoline', 'gannfan', 'fibspiral', 'elliott5', 'elliott3', 'elliottTri', 'elliottWXY', 'elliottWXYXZ', 'barspattern', 'ghostfeed', 'optCallWall', 'optPutWall', 'optMaxPain', 'optProfile',
+  'abcd', 'threedrives', 'cyclelines', 'sine', 'path', 'curve', 'doublecurve', 'image', 'emoji', 'sticker', 'iconmark', ...Object.keys(SIZES)]);
+const NO_LABELS = new Set(['trend', 'ray', 'extended', 'arrow', 'vline', 'crossline', 'rect', 'channel', 'flattop', 'disjoint', 'sector', 'fibspiral', 'text', 'ghostfeed',
+  'pitchfork', 'schiff', 'schiffmod', 'insidefork', 'cyclelines', 'timecycles', 'sine', 'rotrect', 'path', 'circle', 'ellipse', 'polyline', 'triangle', 'arc', 'curve', 'doublecurve',
+  'image', 'emoji', 'sticker', 'iconmark', ...Object.keys(SIZES)]);
+/** Bilder und Karten haben keine eigene Farbe. */
+const NO_COLOR = new Set(['vprofile', 'optProfile', 'image', 'xpost', 'idea', 'emoji', 'sticker']);
+/** Weder Linienstärke noch Linienart. */
+const NO_LINE = new Set(['vprofile', 'avprofile', 'optProfile', 'image', 'emoji', 'sticker', 'iconmark', ...Object.keys(SIZES)]);
 
 // ---------------------------------------------------------------- Vorlagen (Standard je Werkzeug)
 const tplKey = 'drawingDefaults';
@@ -276,6 +344,8 @@ function dropTemplate(type) {
  * api: { label, preview(patch), commit(), cancel() } von drawings.js
  */
 export function openDrawingSettings(d, api) {
+  const own = (CONTENT[d.type] || []).map((f) => ({ ...f, label: f.label && t(f.label), options: f.options?.map(([v, l]) => [v, t(l)]), value: d[f.key] ?? f.def ?? '' }));
+  const size = SIZES[d.type];
   const inputs = (INPUTS[d.type] || []).map((f) => ({ ...f, label: t(f.label), options: f.options?.map(([v, l]) => [v, t(l)]), value: opt(d, f.key) }));
   const withVal = (f) => (f.type === 'row'
     ? { ...f, label: t(f.label), fields: f.fields.map(withVal) }
@@ -292,9 +362,10 @@ export function openDrawingSettings(d, api) {
     // Gradnamen nicht übersetzen (Fachbegriffe); „Automatisch“ nennt den Grad, den es gerade wählt
     { ...ex('degree'), options: [['auto', `${t('Automatisch')} (${ELLIOTT_DEGREES.find((x) => x[0] === autoDegree(d))[1]})`], ...ELLIOTT_DEGREES.map(([v, l]) => [v, l])] },
   ] : [
-    ...(d.type === 'vprofile' || d.type === 'optProfile' ? [] : [{ key: 'color', label: t('Farbe'), type: 'color', value: d.color }]),
-    ...(d.type === 'text' || d.type === 'vprofile' || d.type === 'avprofile' || d.type === 'optProfile' ? [] : [{ key: 'width', label: t('Linienstärke'), type: 'width', value: d.width || 2 }, { key: 'style', label: t('Linienart'), type: 'linestyle', value: d.style || 'solid' }]),
-    ...(d.type === 'text' ? [{ key: 'text', label: 'Text', type: 'textarea', value: d.text || '' }, { key: 'width', label: t('Schriftgröße'), type: 'select', options: [1, 2, 3, 4].map((w) => [w, 12 + w * 2 + ' px']), value: d.width || 2 }] : []),
+    ...(NO_COLOR.has(d.type) ? [] : [{ key: 'color', label: t('Farbe'), type: 'color', value: d.color }]),
+    ...(NO_LINE.has(d.type) ? [] : [{ key: 'width', label: t('Linienstärke'), type: 'width', value: d.width || 2 }, { key: 'style', label: t('Linienart'), type: 'linestyle', value: d.style || 'solid' }]),
+    ...(HAS_TEXT.has(d.type) ? [{ key: 'text', label: 'Text', type: 'textarea', value: d.text || '' }] : []),
+    ...(size ? [{ key: 'width', label: t(size[0]), type: 'select', options: [1, 2, 3, 4].map((w) => [w, size[1](w) + ' px']), value: d.width || 2 }] : []),
     ...(NO_FILL.has(d.type) ? [] : [{ key: 'fill', label: t('Hintergrund'), type: 'bool', value: d.fill !== false }, { key: 'fillOpacity', label: t('Deckkraft Hintergrund (%)'), type: 'number', min: 0, max: 300, step: 10, value: d.fillOpacity ?? 100 }]),
     ...(NO_LABELS.has(d.type) ? [] : [{ key: 'labels', label: t('Beschriftungen'), type: 'bool', value: d.labels !== false }]),
     ...extra,
@@ -308,16 +379,19 @@ export function openDrawingSettings(d, api) {
     const o = {};
     for (const f of flat([...inputs, ...extra])) if (f.key && v[f.key] !== undefined) o[f.key] = v[f.key];
     if (Object.keys(o).length) p.opts = { ...(d.opts || {}), ...o };
+    for (const f of own) if (f.key && v[f.key] !== undefined) p[f.key] = v[f.key];
     if (v.points) p.points = v.points;
     p.vis = Object.fromEntries(TF_GROUPS.map(([k]) => [k, v['vis_' + k] !== false]));
     return p;
   };
+  // Freihand-Striche und feste Tabellen: keine Koordinaten zum Eintippen
+  const coords = d.points?.length && d.points.length <= 30 && !d.pos && d.type !== 'brush' && d.type !== 'highlighter';
   openTabDialog({
     title: api.label,
     tabs: [
-      { id: 'inputs', label: t('Eingaben'), fields: inputs },
+      { id: 'inputs', label: t('Eingaben'), fields: [...own, ...inputs] },
       { id: 'style', label: t('Stil'), fields: style },
-      { id: 'coords', label: t('Koordinaten'), fields: d.points?.length ? [{ key: 'points', type: 'points', value: structuredClone(d.points) }] : [] },
+      { id: 'coords', label: t('Koordinaten'), fields: coords ? [{ key: 'points', type: 'points', value: structuredClone(d.points) }] : [] },
       { id: 'vis', label: t('Sichtbarkeit'), fields: vis },
     ],
     onChange: (v) => api.preview(toPatch(v)),
@@ -351,4 +425,5 @@ export function openDrawingSettings(d, api) {
       api.reopen();
     },
   });
+  if (d.type === 'xpost') wireXPost();
 }
