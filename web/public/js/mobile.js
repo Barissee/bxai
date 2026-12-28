@@ -11,6 +11,7 @@ import { accountAction } from './account.js';
 import { passkeySupported } from './passkey.js';
 import { initQuoteSheet } from './quotesheet.js';
 import { initSymbolHead } from './symhead.js';
+import { drawFavs } from './drawfavs.js';
 
 const mq = phoneMq;
 
@@ -570,14 +571,12 @@ export function initMobile(opts = {}) {
   const dbody = dsheet.querySelector('.m-dbody'), dchips = dsheet.querySelector('.m-dchips');
   const dfav = dsheet.querySelector('.m-dfoot input');
 
-  // Favoriten (gespeichert) und schwebende Favoriten-Leiste auf dem Chart
-  let favs = store.get('drawFavs', []);
-  const isFav = (id) => favs.includes(id);
+  // Favoriten (gespeichert, drawfavs.js) und schwebende Favoriten-Leiste auf dem Chart (auch am PC: Stern unten in der Werkzeugleiste)
+  const isFav = (id) => drawFavs.has(id);
   const favBar = document.createElement('div');
   favBar.className = 'm-favbar';
   favBar.hidden = true;
   document.querySelector('.chart-area').append(favBar);
-  dfav.checked = store.get('drawFavBar', false);
 
   // Abschnitte aus den Werkzeuggruppen: Überschriften in einer Gruppe (#Gann, #Volumen …) beginnen einen neuen Abschnitt.
   // CHIPS: Kategorien oben im Blatt und welche Abschnitte dazugehören.
@@ -688,10 +687,43 @@ export function initMobile(opts = {}) {
   }
   function renderFavBar() {
     if (!T) return;
-    const cur = curTool();
-    favBar.innerHTML = favs.filter((id) => T.meta(id)).map((id) => `<button type="button" data-tool="${id}" class="${id === cur ? 'active' : ''}" title="${esc(label(id))}">${T.meta(id).icon}</button>`).join('');
-    favBar.hidden = !dfav.checked || !favs.length;
+    const cur = curTool(), favs = drawFavs.list.filter((id) => T.meta(id));
+    dfav.checked = drawFavs.bar;
+    favBar.innerHTML = `<span class="fb-grip" title="${esc(t('Leiste verschieben'))}"></span>`
+      + favs.map((id) => `<button type="button" data-tool="${id}" class="${id === cur ? 'active' : ''}" title="${esc(label(id))}">${mq.matches ? T.meta(id).icon : T.icon(id)}</button>`).join('');
+    favBar.hidden = !drawFavs.bar || !favs.length;
+    placeFavBar();
   }
+  // PC: Leiste am Griff verschieben, die Stelle wird gemerkt (Handy und iPad: feste Stelle unten, siehe style.css)
+  function placeFavBar() {
+    favBar.style.left = favBar.style.top = '';
+    if (mq.matches || favBar.hidden) return;
+    const host = favBar.parentElement;
+    // ohne gemerkte Stelle: oben in der Mitte, unter den Kurszahlen und der Leiste einer ausgewählten Zeichnung
+    const pos = store.get('favBarPos', null) ?? { x: (host.clientWidth - favBar.offsetWidth) / 2, y: 54 };
+    favBar.style.left = Math.max(4, Math.min(pos.x, host.clientWidth - favBar.offsetWidth - 4)) + 'px';
+    favBar.style.top = Math.max(4, Math.min(pos.y, host.clientHeight - favBar.offsetHeight - 4)) + 'px';
+  }
+  favBar.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.fb-grip')) return;
+    e.preventDefault();
+    const box = favBar.getBoundingClientRect(), host = favBar.parentElement.getBoundingClientRect();
+    const dx = e.clientX - box.left + host.left, dy = e.clientY - box.top + host.top;
+    favBar.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      store.set('favBarPos', { x: ev.clientX - dx, y: ev.clientY - dy });
+      placeFavBar();
+    };
+    const up = () => {
+      favBar.removeEventListener('pointermove', move);
+      favBar.removeEventListener('pointerup', up);
+      favBar.removeEventListener('pointercancel', up);
+    };
+    favBar.addEventListener('pointermove', move);
+    favBar.addEventListener('pointerup', up);
+    favBar.addEventListener('pointercancel', up);
+  });
+  new ResizeObserver(placeFavBar).observe(favBar.parentElement);
   const setDraw = (on) => {
     dsheet.hidden = !on;
     if (!on) { dsheet.classList.remove('m-full'); magnetMenu = false; }
@@ -722,11 +754,8 @@ export function initMobile(opts = {}) {
       return renderDraw();
     }
     if (el.dataset.star) {
-      const id = el.dataset.star;
-      favs = isFav(id) ? favs.filter((x) => x !== id) : [...favs, id];
-      store.set('drawFavs', favs);
+      drawFavs.toggle(el.dataset.star);
       renderDraw();
-      renderFavBar();
     } else if (el.dataset.tool) {
       T.pick(el.dataset.tool);
       setDraw(false);
@@ -760,10 +789,9 @@ export function initMobile(opts = {}) {
       renderDraw();
     }
   });
-  dfav.addEventListener('change', () => {
-    store.set('drawFavBar', dfav.checked);
-    renderFavBar();
-  });
+  dfav.addEventListener('change', () => { drawFavs.bar = dfav.checked; });
+  drawFavs.on('change', renderFavBar);
+  mq.addEventListener('change', renderFavBar);
   favBar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tool]');
     if (b) T.pick(b.dataset.tool);

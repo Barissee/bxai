@@ -205,6 +205,22 @@ export class Emitter {
   }
 }
 
+/** Stern rechts in einer Menüzeile: { on: () => boolean, toggle: () => void, title }. Das Menü bleibt beim Anklicken offen. */
+function starFor(star) {
+  const el = document.createElement('span');
+  el.className = 'menu-star';
+  el.title = star.title || '';
+  el.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.500l2.600 5.300 5.900.9-4.300 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.300-4.100 5.900-.9z" stroke="currentColor" stroke-width="1.200" stroke-linejoin="round"/></svg>';
+  const show = () => el.classList.toggle('on', star.on());
+  show();
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    star.toggle();
+    show();
+  });
+  return el;
+}
+
 /** Schwebendes Menü unter einem Element öffnen; schließt bei Klick daneben. */
 export function openMenu(menu, anchor, items, onPick) {
   menu.replaceChildren(
@@ -225,6 +241,7 @@ export function openMenu(menu, anchor, items, onPick) {
         close();
         onPick(it);
       });
+      if (it.star) b.append(starFor(it.star));
       return b;
     }),
   );

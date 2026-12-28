@@ -26,6 +26,9 @@ import { TF_GROUPS, sizesOf } from './drawing-settings.js';
 import { initDone, cleanImages } from './drawing-edit.js';
 import { linkOf } from './notetools.js';
 import { currentUser, logout, notify } from './boot.js';
+import { BAR, toolIcon } from './toolbaricons.js';
+import { RangeTools } from './rangetools.js';
+import { drawFavs } from './drawfavs.js';
 import { accountItems, accountAction } from './account.js';
 import { onOpenCalendar, claimPush } from './pushnotify.js';
 import { initAlerts, alertQuote, drawingAlertable, hasDrawingAlert, toggleDrawingAlert, syncDrawings, toggleLevelAlert, hasLevelAlert, BELL as ALERT_BELL } from './alerts.js';
@@ -1702,20 +1705,22 @@ area.addEventListener('pointerdown', (e) => {
   dot.addEventListener('animationend', () => dot.remove());
 }, true);
 
+// Knöpfe der Leiste von oben nach unten; '#…' = Überschrift im Menü des Knopfs
 const GROUPS = [
   ['cross', 'dot', 'pointer', 'demo', 'eraser'],
-  ['#Linien', 'trend', 'ray', 'infoline', 'extended', 'trendangle', 'arrow', 'hline', 'hray', 'vline', 'crossline'],
-  ['#Kanäle', 'channel', 'regression', 'flattop', 'disjoint', '#Pitchforks', 'pitchfork', 'schiff', 'schiffmod', 'insidefork'],
+  ['#Linien', 'trend', 'ray', 'infoline', 'extended', 'trendangle', 'arrow', 'hline', 'hray', 'vline', 'crossline', '#Kanäle', 'channel', 'regression', 'flattop', 'disjoint', '#Pitchforks', 'pitchfork', 'schiff', 'schiffmod', 'insidefork'],
   ['#Fibonacci', 'fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'fibtrendtime', 'fibcircles', 'fibspiral', 'fibarcs', 'fibwedge', 'pitchfan', '#Gann', 'gannbox', 'gannfixed', 'gannsquare', 'gannfan'],
-  ['#Pinsel', 'brush', 'highlighter', '#Pfeile', 'arrowmarker', 'arrowup', 'arrowdown', '#Formen', 'rect', 'rotrect', 'path', 'circle', 'ellipse', 'polyline', 'triangle', 'arc', 'curve', 'doublecurve'],
-  ['#Prognose', 'long', 'short', 'posforecast', 'barspattern', 'ghostfeed', 'sector', '#Volumen', 'avwap', 'vprofile', 'avprofile', '#Messen', 'pricerange', 'daterange', 'measure'],
-  ['#Text und Notizen', 'text', 'note', 'pricenote', 'pin', 'table', 'callout', 'comment', 'pricelabel', 'signpost', 'flagmark', '#Bilder und Beiträge', 'image', 'xpost', 'idea'],
   ['#Muster', 'xabcd', 'cypher', 'headshoulders', 'abcd', 'tripattern', 'threedrives', '#Elliott', 'elliott5', 'elliott3', 'elliottTri', 'elliottWXY', 'elliottWXYXZ', '#Zyklen', 'cyclelines', 'timecycles', 'sine'],
+  ['#Prognose', 'long', 'short', 'posforecast', 'barspattern', 'ghostfeed', 'sector', '#Volumen', 'avwap', 'vprofile', 'avprofile', '#Messen', 'pricerange', 'daterange', 'measure'],
   ['#Options', 'optCallWall', 'optPutWall', 'optMaxPain', 'optProfile', 'optProfileVol'],
+  ['#Pinsel', 'brush', 'highlighter', '#Pfeile', 'arrowmarker', 'arrowup', 'arrowdown', '#Formen', 'rect', 'rotrect', 'path', 'circle', 'ellipse', 'polyline', 'triangle', 'arc', 'curve', 'doublecurve'],
+  ['#Text und Notizen', 'text', 'note', 'pricenote', 'pin', 'table', 'callout', 'comment', 'pricelabel', 'signpost', 'flagmark', '#Bilder und Beiträge', 'image', 'xpost', 'idea'],
   ['#Emojis und Symbole', 'emoji', 'sticker', 'iconmark'],
 ];
-// Zuletzt benutztes Werkzeug je Gruppe; ohne Wahl zeigt eine Gruppe ihr erstes Werkzeug, hier abweichend
-const groupChoice = { 4: 'rect', 7: 'elliott5', ...store.get('toolGroups', {}) };
+const GROUP_NAMES = ['Zeiger', 'Linien', 'Gann und Fibonacci', 'Muster', 'Prognosen und Messen', 'Options', 'Pinsel und Formen', 'Text und Notizen', 'Emojis und Symbole'];
+// Zuletzt benutztes Werkzeug je Gruppe; ohne Wahl zeigt eine Gruppe ihr erstes Werkzeug
+// (toolGroups2: seit die Gruppen neu geordnet sind; aus der alten Merkliste zählt nur noch der Mauszeiger)
+const groupChoice = { 0: store.get('toolGroups', {})[0], ...store.get('toolGroups2', {}) };
 drawings.toolAnchor = (tool) => (phoneMq.matches ? null : $('toolbar').children[GROUPS.findIndex((g) => g.includes(tool))]); // daneben öffnet sich die Auswahl
 setCursorStyle(groupChoice[0]);
 const pickTool = (gi, id) => {
@@ -1736,80 +1741,198 @@ toolMenu.hidden = true;
 document.body.append(toolMenu);
 // Pfeil des Werkzeugs bleibt sichtbar, solange sein Menü offen ist
 new MutationObserver(() => {
-  if (toolMenu.hidden) for (const t of document.querySelectorAll('#toolbar .tool.open')) t.classList.remove('open');
+  if (!toolMenu.hidden) return;
+  for (const t of document.querySelectorAll('#toolbar .tool.open')) t.classList.remove('open');
+  renderToolbar(); // im Menü einen Stern gesetzt: der Stern unten in der Leiste zieht nach
 }).observe(toolMenu, { attributes: true, attributeFilter: ['hidden'] });
 
+// Lineal, Lupe und „Bereich auswerten“: arbeiten direkt im Chart, ohne etwas zu speichern
+const rangeTools = new RangeTools(view, area);
+const pickRange = (mode) => () => {
+  if (drawings.tool !== 'cursor') drawings.setTool('cursor');
+  rangeTools.setMode(mode);
+};
+
+// Indikatoren alle auf einmal aus- und einblenden (Auge)
+let hiddenInds = null; // was das Auge ausgeblendet hat – nur das kommt beim Einblenden wieder
+const indsHidden = () => view.indicators.list.length > 0 && view.indicators.list.every((i) => !i.visible);
+function hideIndicators(on) {
+  let list = view.indicators.list.filter((i) => i.visible === on);
+  if (!on && list.some((i) => hiddenInds?.has(i.id))) list = list.filter((i) => hiddenInds.has(i.id));
+  hiddenInds = on ? new Set(list.map((i) => i.id)) : null;
+  for (const i of [...list]) view.indicators.toggle(i.id);
+  renderToolbar();
+}
+
+// Papierkorb: Zeichnungen, Indikatoren oder beides
+function clearChart(what) {
+  const nd = what !== 'inds' ? drawings.items.length : 0, ni = what !== 'draws' ? view.indicators.list.length : 0;
+  if (!nd && !ni) return;
+  const ask = !ni ? t('Alle {n} Zeichnungen von {s} löschen?', { n: nd, s: state.symbol })
+    : !nd ? t('Alle {n} Indikatoren entfernen?', { n: ni })
+      : t('Alle {n} Zeichnungen von {s} und alle {i} Indikatoren entfernen?', { n: nd, s: state.symbol, i: ni });
+  if (!confirm(ask)) return;
+  if (nd) drawings.clearAll();
+  for (const i of ni ? [...view.indicators.list] : []) view.indicators.remove(i.id);
+}
+
+const ARROW = '<svg viewBox="0 0 8 12" width="6" height="10" aria-hidden="true"><path d="M2 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+let lockShown = ''; // Stand des Schlosses in der Leiste (syncLock)
+const lockState = () => `${drawings.items.length > 0}${drawings.allLocked}`;
+
 function renderToolbar() {
-  const bar = $('toolbar');
   const nodes = [];
-  GROUPS.forEach((g, gi) => {
-    const tools = g.filter((x) => !x.startsWith('#')); // '#…' = Überschrift im Menü
-    const current = tools.includes(groupChoice[gi]) ? groupChoice[gi] : tools[0];
+  /** Knopf: run = Klick, menu = [Einträge, Auswahl] (Pfeil rechts am Rand oder Rechtsklick). */
+  const add = ({ icon, title, on = false, run, menu, cls = '' }) => {
     const wrap = document.createElement('div');
-    wrap.className = 'tool';
+    wrap.className = `tool ${cls}`.trim();
     const btn = document.createElement('button');
-    const m = toolMeta(current);
-    btn.innerHTML = m.icon;
-    btn.title = m.label + (m.kbd ? ` (${m.kbd})` : '');
-    btn.classList.toggle('active', gi === 0 ? drawings.tool === 'cursor' : drawings.tool === current);
-    btn.addEventListener('click', () => pickTool(gi, current));
+    btn.type = 'button';
+    btn.innerHTML = icon;
+    btn.title = title;
+    btn.classList.toggle('active', on);
     wrap.append(btn);
-    if (tools.length > 1) {
+    const show = menu && ((e) => {
+      e?.preventDefault();
+      e?.stopPropagation();
+      wrap.classList.add('open');
+      openMenu(toolMenu, wrap, ...menu());
+    });
+    btn.addEventListener('click', run || show);
+    if (show) {
       const more = document.createElement('button');
+      more.type = 'button';
       more.className = 'more';
       more.title = t('Weitere Werkzeuge');
-      more.innerHTML = '<svg viewBox="0 0 8 12" width="6" height="10" aria-hidden="true"><path d="M2 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      const show = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        wrap.classList.add('open');
-        openMenu(toolMenu, wrap, g.map((x) => (x.startsWith('#') ? { header: t(x.slice(1)) } : { id: x, label: toolMeta(x).label, icon: toolMeta(x).icon, kbd: toolMeta(x).kbd, active: x === current })), (it) => {
-          groupChoice[gi] = it.id;
-          store.set('toolGroups', groupChoice);
-          if (gi === 0 || OPT_TOOLS[it.id]) renderToolbar();
-          pickTool(gi, it.id);
-        });
-      };
+      more.innerHTML = ARROW;
       more.addEventListener('click', show);
       btn.addEventListener('contextmenu', show);
       wrap.append(more);
     }
     nodes.push(wrap);
-  });
-  nodes.push(document.createElement('hr'));
-
-  const toggle = (icon, title, on, fn) => {
-    const wrap = document.createElement('div');
-    wrap.className = 'tool';
-    const b = document.createElement('button');
-    b.innerHTML = icon;
-    b.title = title;
-    b.classList.toggle('active', on);
-    b.addEventListener('click', fn);
-    wrap.append(b);
-    nodes.push(wrap);
   };
-  // Magnet: schwach (rastet nur in der Nähe von O/H/T/S ein) und stark (immer); nochmal tippen schaltet aus
-  const magnet = (mode) => () => (drawings.magnet && drawings.magnetMode === mode ? drawings.setMagnet(false) : drawings.setMagnetMode(mode));
-  toggle(MAGNET, t('Schwacher Magnet: rastet nur in der Nähe von Eröffnung, Hoch, Tief oder Schluss ein'), drawings.magnet && drawings.magnetMode === 'weak', magnet('weak'));
-  toggle(MAGNET_STRONG, t('Starker Magnet: rastet immer an Eröffnung, Hoch, Tief oder Schluss ein'), drawings.magnet && drawings.magnetMode !== 'weak', magnet('strong'));
-  toggle(LOCK, t('Zeichenmodus beibehalten (mehrere Zeichnungen hintereinander)'), !!drawings.stayInTool, () => {
-    drawings.stayInTool = !drawings.stayInTool;
-    renderToolbar();
+  const line = () => nodes.push(document.createElement('hr'));
+
+  // ---- Zeichenwerkzeuge: der Knopf zeigt das zuletzt benutzte Werkzeug seiner Gruppe
+  GROUPS.forEach((g, gi) => {
+    const tools = g.filter((x) => !x.startsWith('#'));
+    const current = tools.includes(groupChoice[gi]) ? groupChoice[gi] : tools[0];
+    const m = toolMeta(current);
+    // Options-Levels hält man nicht in der Hand, sie erscheinen sofort im Chart: der Knopf öffnet nur das Menü
+    const instant = !!OPT_TOOLS[current];
+    add({
+      icon: instant ? BAR.options : toolIcon(current, m.icon),
+      title: instant ? t(GROUP_NAMES[gi]) : m.label + (m.kbd ? ` (${m.kbd})` : ''),
+      on: gi === 0 ? drawings.tool === 'cursor' && !rangeTools.mode : drawings.tool === current,
+      run: instant ? null : () => { rangeTools.cancel(); pickTool(gi, current); },
+      menu: () => [g.map((x) => (x.startsWith('#') ? { header: t(x.slice(1)) } : {
+        id: x, label: toolMeta(x).label, icon: toolIcon(x, toolMeta(x).icon), kbd: toolMeta(x).kbd, active: !instant && x === current,
+        star: { on: () => drawFavs.has(x), toggle: () => drawFavs.toggle(x), title: t('Favorit') },
+      })), (it) => {
+        rangeTools.cancel();
+        groupChoice[gi] = it.id;
+        store.set('toolGroups2', groupChoice);
+        if (gi === 0) renderToolbar();
+        pickTool(gi, it.id);
+      }],
+    });
   });
-  toggle(drawings.hidden ? EYE_OFF : EYE, drawings.hidden ? t('Zeichnungen einblenden') : t('Zeichnungen ausblenden'), drawings.hidden, () => drawings.setHidden(!drawings.hidden));
-  toggle(TRASH, t('Alle Zeichnungen dieses Symbols löschen'), false, () => {
-    if (drawings.items.length && confirm(t('Alle {n} Zeichnungen von {s} löschen?', { n: drawings.items.length, s: state.symbol }))) drawings.clearAll();
+  line();
+
+  // ---- Auswerten, messen, vergrößern
+  add({ icon: BAR.range, title: t('Bereich auswerten: Anfang und Ende im Chart wählen'), on: rangeTools.mode === 'range', run: pickRange('range') });
+  add({ icon: BAR.ruler, title: t('Lineal: Abstand im Chart messen'), on: rangeTools.mode === 'ruler', run: pickRange('ruler') });
+  add({ icon: BAR.zoomIn, title: t('Vergrößern: Ausschnitt im Chart aufziehen'), on: rangeTools.mode === 'zoom', run: pickRange('zoom') });
+  if (rangeTools.canZoomBack) add({ icon: BAR.zoomOut, title: t('Verkleinern: zurück zum vorigen Ausschnitt'), run: () => rangeTools.zoomBack() });
+  line();
+
+  // ---- Helfer beim Zeichnen
+  const weak = drawings.magnetMode === 'weak';
+  add({
+    icon: weak || !drawings.magnet ? BAR.magnet : BAR.magnetStrong,
+    title: t('Magnet: Zeichnungen rasten an Eröffnung, Hoch, Tief oder Schluss ein'),
+    on: drawings.magnet,
+    run: () => drawings.setMagnet(!drawings.magnet),
+    menu: () => [[
+      { id: 'weak', label: t('Schwacher Magnet'), icon: BAR.magnet, active: drawings.magnet && weak, title: t('Schwacher Magnet: rastet nur in der Nähe von Eröffnung, Hoch, Tief oder Schluss ein') },
+      { id: 'strong', label: t('Starker Magnet'), icon: BAR.magnetStrong, active: drawings.magnet && !weak, title: t('Starker Magnet: rastet immer an Eröffnung, Hoch, Tief oder Schluss ein') },
+    ], (it) => (it.active ? drawings.setMagnet(false) : drawings.setMagnetMode(it.id))],
   });
+  add({
+    icon: drawings.stayInTool ? BAR.stayOn : BAR.stay,
+    title: t('Zeichenmodus beibehalten (mehrere Zeichnungen hintereinander)'),
+    on: !!drawings.stayInTool,
+    run: () => {
+      drawings.stayInTool = !drawings.stayInTool;
+      renderToolbar();
+    },
+  });
+  lockShown = lockState();
+  add({
+    icon: drawings.allLocked ? BAR.locked : BAR.unlocked,
+    title: drawings.allLocked ? t('Alle Zeichnungen entsperren') : t('Alle Zeichnungen sperren'),
+    on: drawings.allLocked,
+    run: () => (drawings.items.length ? drawings.setAllLocked(!drawings.allLocked) : notify(t('Noch keine Zeichnungen auf diesem Symbol.'))),
+  });
+  const noDraws = drawings.hidden, noInds = indsHidden();
+  add({
+    icon: noDraws || noInds ? BAR.eyeOff : BAR.eye,
+    title: noDraws || noInds ? t('Alles wieder einblenden') : t('Zeichnungen ausblenden'),
+    on: noDraws || noInds,
+    run: () => {
+      if (noInds) hideIndicators(false);
+      drawings.setHidden(!noDraws && !noInds);
+    },
+    menu: () => [[
+      { id: 'draws', label: noDraws ? t('Zeichnungen einblenden') : t('Zeichnungen ausblenden'), active: noDraws },
+      { id: 'inds', label: noInds ? t('Indikatoren einblenden') : t('Indikatoren ausblenden'), active: noInds, disabled: !view.indicators.list.length },
+      { id: 'all', label: noDraws && noInds ? t('Alles wieder einblenden') : t('Beides ausblenden'), active: noDraws && noInds, disabled: !view.indicators.list.length },
+    ], (it) => {
+      const all = noDraws && noInds;
+      if (it.id !== 'draws' && (it.id === 'inds' || noInds === all)) hideIndicators(!noInds);
+      if (it.id !== 'inds' && (it.id === 'draws' || noDraws === all)) drawings.setHidden(!noDraws);
+    }],
+  });
+  line();
+
+  add({
+    icon: BAR.trash,
+    title: t('Alle Zeichnungen dieses Symbols löschen'),
+    run: () => (drawings.items.length ? clearChart('draws') : notify(t('Noch keine Zeichnungen auf diesem Symbol.'))),
+    menu: () => {
+      const nd = drawings.items.length, ni = view.indicators.list.length;
+      return [[
+        { id: 'draws', label: t('Zeichnungen entfernen ({n})', { n: nd }), disabled: !nd },
+        { id: 'inds', label: t('Indikatoren entfernen ({n})', { n: ni }), disabled: !ni },
+        { id: 'all', label: t('Zeichnungen und Indikatoren entfernen'), disabled: !nd || !ni },
+      ], (it) => clearChart(it.id)];
+    },
+  });
+
+  // ---- ganz unten: Leiste mit den Lieblingswerkzeugen
+  const favOn = drawFavs.bar && drawFavs.list.length > 0;
+  add({
+    icon: favOn ? BAR.starOn : BAR.star,
+    title: favOn ? t('Leiste mit Lieblingswerkzeugen ausblenden') : t('Leiste mit Lieblingswerkzeugen einblenden'),
+    on: favOn,
+    cls: 'fav',
+    run: () => {
+      drawFavs.bar = !favOn;
+      if (!favOn && !drawFavs.list.length) notify(t('Noch keine Favoriten: Öffne das Menü eines Werkzeugs (kleiner Pfeil rechts am Knopf) und klicke dort auf den Stern.'));
+    },
+  });
+  const bar = $('toolbar'), top = bar.scrollTop;
   bar.replaceChildren(...nodes);
+  bar.scrollTop = top;
 }
-const MAGNET = '<svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 5v9a7 7 0 0014 0V5h-5v9a2 2 0 01-4 0V5z"/><path d="M7 9h5M16 9h5"/></svg>';
-// starker Magnet: gefüllte Pole und Kraftlinien
-const MAGNET_STRONG = '<svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 5v9a7 7 0 0014 0V5h-5v9a2 2 0 01-4 0V5z"/><path d="M7 5h5v4H7zM16 5h5v4h-5z" fill="currentColor"/><path d="M9.5 1.5v1.5M14 1v2M18.5 1.5v1.5" stroke-linecap="round"/></svg>';
-const LOCK = '<svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="12" width="14" height="11" rx="2"/><path d="M10 12V9a4 4 0 018 0v3"/></svg>';
-const EYE = '<svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 14s4-7 11-7 11 7 11 7-4 7-11 7S3 14 3 14z"/><circle cx="14" cy="14" r="3.5"/></svg>';
-const EYE_OFF = '<svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 14s4-7 11-7 11 7 11 7-4 7-11 7S3 14 3 14z"/><path d="M5 5l18 18"/></svg>';
-const TRASH = '<svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 8h16M11 8V5h6v3M8 8l1 15h10l1-15"/></svg>';
+/** Schloss und Papierkorb nachziehen, wenn Zeichnungen dazukommen, verschwinden oder einzeln gesperrt werden. */
+const syncLock = () => { if (lockState() !== lockShown) renderToolbar(); };
+drawings.on('saved', syncLock);
+drawings.on('selection', syncLock);
+rangeTools.on('mode', () => renderToolbar());
+rangeTools.on('zoom', () => renderToolbar());
+view.on('indicators', () => { if (toolMenu.hidden) renderToolbar(); });
+drawFavs.on('change', () => { if (toolMenu.hidden) renderToolbar(); });
 
 // Fadenkreuz als Magnet: nur wenn der Magnet an ist UND ein Zeichenwerkzeug in der Hand ist
 const syncCrosshairMagnet = () => view.setCrosshairMagnet(drawings.magnet && drawings.magnetMode !== 'weak' && drawings.tool !== 'cursor');
@@ -1817,11 +1940,12 @@ drawings.on('tool', syncCrosshairMagnet);
 drawings.on('magnet', syncCrosshairMagnet);
 syncCrosshairMagnet();
 drawings.on('tool', (tool) => {
+  if (tool !== 'cursor') rangeTools.cancel();
   // per Tastenkürzel gewähltes Werkzeug wird zum sichtbaren Werkzeug seiner Gruppe
   const gi = GROUPS.findIndex((g) => g.includes(tool));
   if (gi > 0 && groupChoice[gi] !== tool) {
     groupChoice[gi] = tool;
-    store.set('toolGroups', groupChoice);
+    store.set('toolGroups2', groupChoice);
   }
   renderToolbar();
 });
@@ -2099,6 +2223,7 @@ initMobile({
   tools: {
     groups: GROUPS,
     meta: toolMeta,
+    icon: (id) => toolIcon(id, toolMeta(id).icon),
     drawings,
     cursor: () => groupChoice[0] || GROUPS[0][0],
     pick(id) {
@@ -2106,7 +2231,7 @@ initMobile({
       if (gi < 0) return;
       if (gi === 0) {
         groupChoice[0] = id;
-        store.set('toolGroups', groupChoice);
+        store.set('toolGroups2', groupChoice);
         renderToolbar();
       }
       pickTool(gi, id);

@@ -342,10 +342,7 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   .symbol-pill .sym-ico { background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
 
   /* Zeichenwerkzeuge links */
-  .toolbar .tool > button:first-child { border-radius: 8px; }
-  .toolbar .tool > button:first-child:hover, .toolbar .tool.open .more, .toolbar .tool .more:hover { background: var(--ios-fill); }
-  .toolbar .tool > button.active { background: var(--ios-fill2); color: var(--accent); }
-  .toolbar hr { border-top: .5px solid var(--ios-sep); }
+  /* Aussehen in style.css (eigene feine Symbole, --tb-*); hier nichts Eigenes */
 
   /* Menüs: Glas, abgerundet, Auswahl dezent grau (wie TradingView) */
   .menu, .popover {

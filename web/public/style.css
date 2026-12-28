@@ -170,38 +170,47 @@ button { font: inherit; color: inherit; }
 .menu .kbd { margin-left: auto; color: var(--muted); font-size: 11px; }
 
 /* ------------------------------------------------------------------ Werkzeugleiste */
+/* Feine graue Symbole (toolbaricons.js) in Feldern von 34 px mit 4 px Abstand, der gewählte Knopf grau hinterlegt.
+   --tb-face: Farbe hinter einem Symbol – damit füllen sich seine Ringe, die Linie scheint nicht durch. */
+:root { --tb-ico: #2a2e39; --tb-on: #e6e6e8; --tb-hover: #f1f1f3; --tb-line: #dcdce0; --tb-menu: #fff; --tb-menu-hover: #ededf0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tb-ico: #b8b8b8; --tb-on: #303030; --tb-hover: #1f1f1f; --tb-line: #303030; --tb-menu: #1c1c1e; --tb-menu-hover: #2e2e30; } }
+:root[data-theme="dark"] { --tb-ico: #b8b8b8; --tb-on: #303030; --tb-hover: #1f1f1f; --tb-line: #303030; --tb-menu: #1c1c1e; --tb-menu-hover: #2e2e30; }
 .toolbar {
   grid-area: tools;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 0;
+  gap: 4px;
+  padding: 8px 0;
   background: var(--bg);
   overflow-y: auto;
   scrollbar-width: none;
 }
-/* Werkzeug: abgerundetes Feld, rechts daneben ein kleiner Pfeil › für weitere Werkzeuge der
-   Gruppe – der Pfeil erscheint erst, wenn die Maus über dem Werkzeug ist. */
+/* Rechts neben dem Werkzeug ein kleiner Pfeil › für weitere Werkzeuge der Gruppe – er erscheint erst, wenn die Maus darüber ist. */
 .toolbar .tool { position: relative; display: flex; align-items: center; justify-content: center; width: 52px; flex: none; }
+.toolbar .tool.fav { margin-top: auto; } /* Stern: ganz unten */
 .toolbar .tool > button:first-child {
-  width: 36px;
-  height: 36px;
+  --tb-face: var(--bg);
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border: 0;
   border-radius: 6px;
-  background: transparent;
+  background: var(--tb-face);
+  color: var(--tb-ico);
   display: grid;
   place-items: center;
   cursor: pointer;
 }
-.toolbar .tool > button:first-child:hover { background: var(--hover); }
-.toolbar .tool > button.active { color: var(--accent); background: var(--active); }
+.toolbar .tool > button:first-child:hover { --tb-face: var(--tb-hover); }
+.toolbar .tool > button:first-child.active { --tb-face: var(--tb-on); }
+.tb-ring { fill: var(--tb-face, none); }
 .toolbar .tool .more {
   position: absolute; /* Pfeil am Rand, das Werkzeug selbst bleibt genau mittig */
   right: 0;
   top: 0;
-  width: 7px;
-  height: 36px;
+  width: 8px;
+  height: 34px;
   border: 0;
   padding: 0;
   border-radius: 3px;
@@ -214,10 +223,71 @@ button { font: inherit; color: inherit; }
   transition: opacity 0.12s;
 }
 .toolbar .tool:hover .more, .toolbar .tool.open .more, .toolbar .tool .more:focus-visible { opacity: 1; }
-.toolbar .tool.open .more { color: var(--text); background: var(--hover); }
-.toolbar .tool .more:hover { color: var(--text); background: var(--hover); }
+.toolbar .tool.open .more, .toolbar .tool .more:hover { color: var(--text); background: var(--tb-hover); }
 @media (hover: none) { .toolbar .tool .more { opacity: 0.6; } } /* Touch: kein Überfahren möglich */
-.toolbar hr { width: 28px; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.toolbar hr { flex: none; width: 36px; border: 0; border-top: 1px solid var(--tb-line); margin: 4px 0; }
+
+/* Menü eines Werkzeugs: dieselben Symbole, rechts der Stern für die Lieblingswerkzeuge */
+.tool-menu { min-width: 280px; }
+.tool-menu button { --tb-face: var(--tb-menu); min-height: 36px; padding-top: 3px; padding-bottom: 3px; }
+.tool-menu button:hover { --tb-face: var(--tb-menu-hover); }
+.tool-menu button > svg { flex: none; color: var(--tb-ico); }
+.tool-menu button.active > svg { color: inherit; }
+.tool-menu button:disabled { opacity: .45; cursor: default; }
+.menu-star { display: grid; place-items: center; width: 26px; height: 26px; margin: 0 -6px 0 auto; border-radius: 6px; color: var(--muted); opacity: 0; }
+.menu .kbd + .menu-star { margin-left: 4px; }
+.menu-star svg { fill: none; }
+.menu-star.on { color: #f0a020; opacity: 1; }
+.menu-star.on svg { fill: currentColor; }
+.menu button:hover .menu-star { opacity: 1; }
+.menu-star:hover { background: var(--tb-on); }
+@media (hover: none) { .menu-star { opacity: 1; } }
+
+/* Lieblingswerkzeuge als schwebende Leiste über dem Chart; am Griff verschiebbar (Handy und iPad: eigene Regeln weiter unten) */
+.m-favbar {
+  --tb-face: var(--tb-menu);
+  position: absolute; z-index: 6; left: 0; top: 54px; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 90px); padding: 3px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--tb-menu); box-shadow: var(--shadow); overflow-x: auto; scrollbar-width: none;
+}
+.m-favbar button { --tb-face: var(--tb-menu); flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: var(--tb-face); color: var(--tb-ico); display: grid; place-items: center; cursor: pointer; }
+.m-favbar button:hover { --tb-face: var(--tb-menu-hover); }
+.m-favbar button.active { --tb-face: var(--tb-on); }
+.fb-grip { flex: none; width: 14px; height: 34px; cursor: grab; touch-action: none; background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.5px) center / 5px 6px; background-clip: content-box; padding: 8px 2px; box-sizing: border-box; }
+.fb-grip:active { cursor: grabbing; }
+
+/* Lineal, Lupe, Bereich auswerten (rangetools.js) */
+.chart-area.rt-mode, .chart-area.rt-mode * { cursor: crosshair !important; touch-action: none; }
+.chart-area.rt-zoom, .chart-area.rt-zoom * { cursor: zoom-in !important; }
+.rt-layer { --rt: #2962ff; position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.rt-layer.down { --rt: #f23645; }
+.rt-pane { position: absolute; overflow: hidden; }
+.rt-box { position: absolute; box-sizing: border-box; background: color-mix(in srgb, var(--rt) 18%, transparent); }
+.rt-layer[data-mode="zoom"] .rt-box { border: 1px solid var(--rt); }
+.rt-layer[data-mode="range"] .rt-box { border: solid var(--rt); border-width: 0 1px; background: color-mix(in srgb, var(--rt) 11%, transparent); }
+/* Lineal: ein Pfeil hoch/runter, einer nach rechts/links */
+.rt-v, .rt-h { position: absolute; background: var(--rt); }
+.rt-v { left: 50%; top: 0; bottom: 0; width: 1px; }
+.rt-h { top: 50%; left: 0; right: 0; height: 1px; }
+.rt-v::after, .rt-h::after { content: ""; position: absolute; width: 7px; height: 7px; border: solid var(--rt); border-width: 1.5px 1.5px 0 0; box-sizing: border-box; }
+.rt-v::after { left: -3px; top: 1px; transform: rotate(-45deg); }
+.rt-layer.down .rt-v::after { top: auto; bottom: 1px; transform: rotate(135deg); }
+.rt-h::after { top: -3px; right: 1px; transform: rotate(45deg); }
+.rt-box.left .rt-h::after { right: auto; left: 1px; transform: rotate(-135deg); }
+.rt-label { position: absolute; display: grid; gap: 1px; justify-items: center; padding: 6px 10px; border-radius: 6px; background: var(--rt); color: #fff; font-size: 12px; line-height: 1.35; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rt-label b { font-weight: 600; }
+.rt-card { position: absolute; width: 292px; box-sizing: border-box; padding: 10px 14px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--tb-menu); color: var(--text); box-shadow: var(--shadow); font-size: 13px; pointer-events: auto; font-variant-numeric: tabular-nums; }
+.rt-card header { display: flex; align-items: center; justify-content: space-between; }
+.rt-card header button { width: 26px; height: 26px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.rt-card header button:hover { background: var(--tb-on); color: var(--text); }
+.rt-card p { margin: 4px 0 8px; }
+.rt-card p b { font-size: 18px; font-weight: 600; margin-right: 4px; }
+.rt-card dl { display: grid; gap: 5px; margin: 0; }
+.rt-card dl div { display: flex; justify-content: space-between; gap: 12px; }
+.rt-card dt { color: var(--muted); flex: none; }
+.rt-card dd { margin: 0; text-align: right; }
+.rt-card dd small { display: block; color: var(--muted); font-size: 11px; }
+.rt-card .up { color: var(--up); }
+.rt-card .down { color: var(--down); }
 
 /* ------------------------------------------------------------------ Chart */
 .chart-area { grid-area: chart; position: relative; min-width: 0; min-height: 0; background: var(--bg); overflow: hidden; }
@@ -1262,7 +1332,7 @@ i.imp.Holiday { background: #787b86; }
    Wie eine Börsen-App: Chart oben über die ganze Fläche, darunter die Chart-Leiste
    (Symbol, Zeitrahmen, Indikatoren, Zeichnen, Mehr) und ganz unten die Tab-Leiste.
    Menüs und Popovers erscheinen als Blatt von unten, Dialoge im Vollbild. */
-.m-only, .m-wltitle, .mtabs, .m-grip, .m-dsheet, .m-favbar, .m-hsheet, .m-qsheet, .m-wlhead, .m-wlchips, .m-wlmini, .m-pop { display: none; }
+.m-only, .m-wltitle, .mtabs, .m-grip, .m-dsheet, .m-hsheet, .m-qsheet, .m-wlhead, .m-wlchips, .m-wlmini, .m-pop { display: none; }
 .wl .desc { display: none; }
 .wl .ext { display: none; } /* Kurs vor-/nachbörslich: nur in der Handy-Ansicht */
 .m-scrollthumb { display: none; }
@@ -1568,11 +1638,10 @@ i.imp.Holiday { background: #787b86; }
 
   /* Favoriten-Leiste auf dem Chart: schwebt unten mittig, Tippen wählt das Werkzeug */
   .m-favbar {
-    position: absolute; z-index: 6; left: 50%; bottom: 36px; transform: translateX(-50%);
-    display: flex; gap: 2px; max-width: calc(100% - 90px); overflow-x: auto; padding: 4px;
-    border: 1px solid var(--border); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); scrollbar-width: none;
+    top: auto; left: 50%; bottom: 36px; transform: translateX(-50%); padding: 4px; border-radius: 14px; background: var(--panel);
   }
-  .m-favbar button { flex: none; width: 42px; height: 42px; border: 0; border-radius: 10px; background: none; color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .fb-grip { display: none; }
+  .m-favbar button { width: 42px; height: 42px; border-radius: 10px; background: none; color: var(--text); }
   .m-favbar button svg { width: 26px; height: 26px; }
   .m-favbar button.active { background: var(--active); color: var(--accent); }
 
@@ -2542,7 +2611,6 @@ html.tablet.no-fs #fullBtn { display: none; }
 html.tablet .toolbar .tool { width: 56px; }
 html.tablet .toolbar .tool > button:first-child { width: 42px; height: 42px; }
 html.tablet .toolbar .tool .more { width: 12px; height: 42px; right: -1px; opacity: .6; }
-html.tablet .toolbar hr { width: 32px; }
 
 /* Menüs: Zeilen in Fingerhöhe */
 html.tablet .menu button { padding: 10px 16px; font-size: 14px; }
