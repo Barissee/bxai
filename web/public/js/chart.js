@@ -461,6 +461,16 @@ export class ChartView extends Emitter {
     return this.#rangeSoon ?? this.chart.timeScale().getVisibleLogicalRange();
   }
 
+  get visibleRange() { return this.#range(); }
+
+  /** Zu einem Zeitraum springen (von Claude verlangt, main.js); die Kursachse stellt sich dort einmal passend ein. */
+  showLogical(from, to) {
+    const gen = (this.freezeGen = (this.freezeGen || 0) + 1), scale = this.chart.priceScale('right', 0);
+    this.#showRange({ from, to });
+    scale.applyOptions({ autoScale: true });
+    setTimeout(() => { if (gen === this.freezeGen) scale.applyOptions({ autoScale: false }); }, 400);
+  }
+
   /** Hat der Kursbereich eine echte Größe (nicht verdeckt/eingeklappt)? */
   #hasSize() {
     const w = this.chart.timeScale().width(), h = this.chart.panes()[0]?.getHeight() ?? 0;
@@ -730,6 +740,15 @@ export class ChartView extends Emitter {
     return Number.isFinite(step) && step > 0 ? step : TF_SECONDS[this.tf] || 86400;
   }
 
+  /**
+   * Sekunden je Kerze links von der ersten geladenen. Innerhalb eines Tages samt Nächten und Wochenenden gemittelt:
+   * Aktien haben am Tag nur 390 Minutenkerzen, mit 60 s je Kerze lägen alte Punkte sonst viel zu weit links.
+   */
+  #stepBefore() {
+    const b = this.bars, k = Math.min(b.length - 1, 2000);
+    return INTRADAY.has(this.tf) && k > 0 ? Math.max(this.barStep(), (b[k].time - b[0].time) / k) : this.barStep();
+  }
+
   /** Zeit (UTC-Sekunden) -> logischer Index (gebrochen; rechts/links der Daten extrapoliert). */
   /** Index der Kerze mit genau dieser Zeit (binäre Suche), -1 wenn es keine gibt. */
   indexAtTime(t) {
@@ -747,9 +766,8 @@ export class ChartView extends Emitter {
   timeToLogical(t) {
     const b = this.bars, n = b.length;
     if (!n) return null;
-    const step = this.barStep();
-    if (t >= b[n - 1].time) return n - 1 + (t - b[n - 1].time) / step;
-    if (t <= b[0].time) return (t - b[0].time) / step;
+    if (t >= b[n - 1].time) return n - 1 + (t - b[n - 1].time) / this.barStep();
+    if (t <= b[0].time) return (t - b[0].time) / this.#stepBefore();
     let lo = 0, hi = n - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
@@ -762,9 +780,8 @@ export class ChartView extends Emitter {
   logicalToTime(l) {
     const b = this.bars, n = b.length;
     if (!n) return null;
-    const step = this.barStep();
-    if (l >= n - 1) return Math.round(b[n - 1].time + (l - (n - 1)) * step);
-    if (l <= 0) return Math.round(b[0].time + l * step);
+    if (l >= n - 1) return Math.round(b[n - 1].time + (l - (n - 1)) * this.barStep());
+    if (l <= 0) return Math.round(b[0].time + l * this.#stepBefore());
     const i = Math.floor(l), f = l - i;
     return Math.round(b[i].time + f * (b[i + 1].time - b[i].time));
   }

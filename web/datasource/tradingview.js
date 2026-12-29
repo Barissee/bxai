@@ -287,7 +287,7 @@ async function withFix(symbol, fn) {
   }
 }
 
-/** Historische Kerzen, älteste zuerst. */
+/** Historische Kerzen, älteste zuerst. maxAge: so alt (ms) darf der Zwischenspeicher sein (ältere Kerzen ändern sich nicht). */
 export async function candles(q) {
   const key = [q.symbol, q.timeframe, q.session || '', q.adjustment || ''].join('|');
   const want = q.count;
@@ -295,7 +295,7 @@ export async function candles(q) {
   // läuft schon ein Abruf mit mindestens so vielen Kerzen: mitnehmen
   if (e?.pending && e.pendingCount >= want) return tail(await e.pending, want);
   // frisch genug und groß genug (oder das Symbol hat gar nicht mehr Kerzen)
-  if (e?.bars && Date.now() - e.at < candleTtl(q.timeframe) && (e.count >= want || e.bars.length < e.count)) return tail(e.bars, want);
+  if (e?.bars && Date.now() - e.at < (q.maxAge ?? candleTtl(q.timeframe)) && (e.count >= want || e.bars.length < e.count)) return tail(e.bars, want);
 
   const pending = tvLimit(() => fetchCandles(q)).then((bars) => stamp(bars, Date.now()));
   const entry = { ...(e?.bars ? { at: e.at, count: e.count, bars: e.bars } : {}), pending, pendingCount: want };

@@ -81,10 +81,16 @@ export class RangeTools extends Emitter {
       else this.clear();
     }, true);
     // anderes Symbol oder andere Zeiteinheit: Ergebnis und gemerkte Ausschnitte passen nicht mehr
-    let key = '';
+    let key = '', first = 0;
     view.on('data', () => {
-      const now = `${view.symbol}|${view.tf}`;
-      if (now === key) return;
+      const now = `${view.symbol}|${view.tf}`, was = first;
+      first = view.bars[0]?.time ?? 0;
+      if (now === key) {
+        // ältere Kerzen davor geladen: Anfang und Ende zählen ab der ersten Kerze und rücken mit
+        const add = was > first ? view.indexAtTime(was) : 0;
+        if (add > 0) for (const p of new Set([this.#start, this.#end])) if (p) p.l += add;
+        return;
+      }
       key = now;
       this.#zooms = [];
       this.cancel();

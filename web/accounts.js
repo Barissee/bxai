@@ -89,6 +89,8 @@ const writeChain = new Map(); // Datei -> Promise (Schreibvorgänge je Datei nac
 const writing = new Map(); // Datei -> Zahl laufender/wartender Vorgänge
 const queued = new Map(); // Datei -> noch nicht begonnener Schreibvorgang (neuere Stände ersetzen ihn)
 const listeners = new Map(); // nameLower -> Set<{ res, cid, sid }> (offene Live-Kanäle)
+/** So viele Fenster hat ein Konto gerade offen. */
+export const windowsOf = (user) => listeners.get(String(user).toLowerCase())?.size || 0;
 const fails = new Map(); // Netz -> { n, until } (zu viele falsche Passwörter bremsen)
 const userFails = new Map(); // nameLower -> { n, until }
 const regs = new Map(); // Netz -> [Zeitpunkte der letzten Registrierungen]
@@ -96,6 +98,7 @@ let regAll = []; // Zeitpunkte aller Registrierungen der letzten 24 Stunden
 const appliedIds = new Map(); // nameLower -> Map(Änderungs-Kennung -> Zeitpunkt)
 const revokeHooks = new Set(); // server.js: Live-Verbindungen beendeter Sitzungen schließen
 const dataHooks = new Set(); // alerts.js: geänderte Kontodaten (z. B. Kursalarme) mitbekommen
+const resetHooks = new Set(); // connector.js: Passwort geändert oder Konto gelöscht -> Zugänge verbundener Programme beenden
 const challenges = new Map(); // Passkey-Challenge -> { kind: 'reg'|'login', user, rpId, exp }
 const CHALLENGE_MS = 5 * 60_000;
 const CHALLENGE_MAX = 2000;
@@ -550,25 +553,74 @@ export async function userValues(key) {
 /**
  * Wert eines Kontos vom Server aus ändern (z. B. Alarm ausgelöst): next = fn(aktueller Wert | null);
  * undefined = nichts ändern. Geht sofort an alle offenen Fenster/Geräte des Kontos.
+ * tell: auch den Empfängern auf dem Server melden (alerts.js übernimmt geänderte Alarme)
  */
-export async function updateUserValue(name, key, fn) {
+export async function updateUserValue(name, key, fn, opts) {
+  const done = await updateUserValues(name, (data) => {
+    const next = fn(data[key] === undefined ? null : structuredClone(data[key]));
+    return next === undefined ? undefined : { [key]: next };
+  }, opts);
+  return done?.[key];
+}
+/** Wie updateUserValue, aber mehrere Werte zusammen: fn(alle Daten, nur lesen) -> { Schlüssel: neuer Wert } oder undefined. */
+export async function updateUserValues(name, fn, { tell = false } = {}) {
   await ready;
   const u = String(name || '').toLowerCase();
-  if (!Object.hasOwn(users, u) || !KEY_RE.test(key)) return undefined;
+  if (!Object.hasOwn(users, u)) return undefined;
   await loadData(u);
   // ab hier ohne await bis dataCache.set (sonst gingen gleichzeitige Änderungen des Kontos verloren)
   const data = dataCache.get(u);
   if (!data || !Object.hasOwn(users, u)) return undefined;
-  const next = fn(data[key] === undefined ? null : structuredClone(data[key]));
-  if (next === undefined) return undefined;
-  const nd = { ...data, [key]: next };
+  const next = fn(data);
+  if (!next || !Object.keys(next).length || !Object.keys(next).every((k) => KEY_RE.test(k) && k !== '__proto__')) return undefined;
+  const nd = { ...data, ...next };
   const json = JSON.stringify(nd);
   if (Buffer.byteLength(json) > MAX_USER_BYTES) throw Object.assign(new Error('Speicher des Kontos voll'), { status: 413, code: 'FULL' });
   dataCache.set(u, nd);
   lastUse.set(u, Date.now());
-  broadcast(u, { [key]: next }, null);
+  broadcast(u, next, null);
+  if (tell) tellData(u, next);
   await writeJson(dataFile(u), nd, json);
   return next;
+}
+
+/** Alle Daten eines Kontos (nur lesen, nicht verändern), null = kein solches Konto. */
+export async function userAll(name) {
+  await ready;
+  const u = String(name || '').toLowerCase();
+  return Object.hasOwn(users, u) ? loadData(u) : null;
+}
+/** Benutzername, wie er beim Anlegen geschrieben wurde. */
+export const displayName = (u) => (Object.hasOwn(users, u) ? users[u].name : null);
+
+/** Eigene Datei neben den Konten (connector.js): lesen (fehlt sie: fallback; unlesbar: Fehler), atomar schreiben, löschen. */
+export async function readAccFile(name, fallback) {
+  await ready;
+  return readJson(path.join(DIR, name), fallback);
+}
+export async function writeAccFile(name, value) {
+  await ready;
+  await fs.mkdir(path.dirname(path.join(DIR, name)), { recursive: true });
+  return writeJson(path.join(DIR, name), value);
+}
+export async function removeAccFile(name) {
+  await ready;
+  const file = path.join(DIR, name);
+  return serial(file, () => retryBusy(() => fs.rm(file, { force: true })));
+}
+
+/** fn(nameLower) nach Passwortwechsel und beim Löschen eines Kontos. */
+export function onAccountReset(fn) {
+  resetHooks.add(fn);
+}
+async function accountReset(u) {
+  for (const fn of resetHooks) {
+    try {
+      await fn(u);
+    } catch (e) {
+      console.warn('Konten: verbundene Programme nicht abgemeldet:', e.message);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- Passwörter
@@ -724,8 +776,10 @@ function readBody(req, max = MAX_BODY) {
 /**
  * Werte übernehmen; nur gültige Schlüssel, Größe je Konto begrenzt. `ids` (optional): Kennung je Änderung –
  * eine schon übernommene Kennung wird übersprungen (doppelt gesendet), damit sie nichts Neueres überschreibt.
+ * `base` (optional): { key: JSON des Stands davor } – gilt nur, solange dieser Stand noch da ist (die Seite räumt von
+ * selbst auf und soll dabei nichts überschreiben, was gleichzeitig anderswo geändert wurde).
  */
-async function applyChanges(u, changes, ids = null) {
+async function applyChanges(u, changes, ids = null, base = null) {
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return {};
   const withIds = !!ids && typeof ids === 'object';
   const seenLoaded = withIds ? await loadApplied(u) : null;
@@ -740,6 +794,7 @@ async function applyChanges(u, changes, ids = null) {
     if (!KEY_RE.test(k) || k === '__proto__') continue;
     const id = seen && typeof ids[k] === 'string' && ID_RE.test(ids[k]) ? ids[k] : null;
     if (id && seen.has(id)) continue; // schon übernommen
+    if (base && Object.hasOwn(base, k) && base[k] !== JSON.stringify(next[k] ?? null)) continue; // inzwischen anders
     applied[k] = v;
     next[k] = v; // auch null (manche Einstellungen setzen bewusst „null“ = Standard)
     if (id) newIds.push(id);
@@ -940,6 +995,7 @@ async function changePassword(req, res, s) {
   }
   // wer das alte Passwort kannte, ist danach überall sonst abgemeldet
   if (endSessions(s.user, { keep: s.sid })) await saveSessions();
+  await accountReset(s.user);
   send(res, 200, { ok: true });
 }
 
@@ -954,6 +1010,7 @@ async function deleteAccount(u) {
     throw e;
   }
   endSessions(u);
+  await accountReset(u);
   await saveSessions().catch((e) => console.warn('Konten: sessions.json nicht gespeichert:', e.message));
   dataCache.delete(u);
   appliedIds.delete(u);
@@ -1169,6 +1226,7 @@ export async function adminSetPassword(me, mySid, name, pw) {
   }
   userFails.delete(u); // gesperrt wegen Fehlversuchen? Mit neuem Passwort gleich wieder anmelden können
   if (endSessions(u, u === me ? { keep: mySid } : {})) await saveSessions();
+  await accountReset(u);
   return old.name;
 }
 
@@ -1275,10 +1333,12 @@ export async function handleAccounts(req, res, url) {
       if (req.method === 'GET') return send(res, 200, { data: await loadData(u) }), true;
       if (req.method === 'PUT') {
         const b = await readBody(req);
-        const applied = await applyChanges(u, b.changes, b.ids);
+        const base = b.base && typeof b.base === 'object' ? b.base : null;
+        const applied = await applyChanges(u, b.changes, b.ids, base);
         broadcast(u, applied, String(req.headers['x-fv-client'] || ''));
         tellData(u, applied);
-        return send(res, 200, { ok: true }), true;
+        const skipped = Object.keys(base || {}).filter((k) => !Object.hasOwn(applied, k)); // die Seite holt sich dann den neuen Stand
+        return send(res, 200, { ok: true, ...(skipped.length ? { skipped } : {}) }), true;
       }
     }
     send(res, 405, { error: 'Methode nicht erlaubt' });

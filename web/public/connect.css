@@ -1,0 +1,27 @@
+/* Seite „Zugriff erlauben“ (connect.html): Aufbau wie das Anmeldefenster (.auth in style.css) */
+body { background: #000; }
+.cn { width: min(420px, 100%); display: flex; flex-direction: column; gap: 16px; }
+.auth .cn h1 { font-size: 23px; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
+.cn-who { margin: -6px 0 0; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.cn-who b { color: var(--text); font-weight: 600; }
+.cn-box { border-radius: 16px; background: var(--hover); overflow: hidden; }
+.cn-row { display: flex; gap: 12px; padding: 14px 16px; font-size: 14px; line-height: 1.45; }
+.cn-row + .cn-row { border-top: 1px solid var(--border); }
+.cn-row svg { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--muted); }
+.cn-row > span { flex: 1; min-width: 0; }
+.cn-row b { display: block; font-weight: 600; color: var(--text); }
+.cn-row small { display: block; color: var(--muted); font-size: 13px; }
+.auth label.cn-row { flex-direction: row; gap: 12px; align-items: flex-start; color: var(--text); font-weight: 400; cursor: pointer; }
+.auth .cn-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 46px; height: 28px; margin: 0; align-self: center;
+  border-radius: 14px; background: #48484a; cursor: pointer; transition: background .15s;
+}
+.auth .cn-row input[type="checkbox"]::after {
+  content: ''; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s;
+}
+.auth .cn-row input[type="checkbox"]:checked { background: #30d158; }
+.auth .cn-row input[type="checkbox"]:checked::after { transform: translateX(18px); }
+.auth .cn-row input[type="checkbox"]:focus-visible, .cn button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cn-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.cn-btns { display: flex; flex-direction: column; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .cn-row input, .cn-row input::after { transition: none !important; } }

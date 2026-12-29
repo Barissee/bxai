@@ -52,6 +52,13 @@ export class Replay extends Emitter {
     this.emit('state');
   }
 
+  /** Ältere Kerzen davor (beim Scrollen nachgeladen): Zeitpunkt und Ansicht bleiben, wie sie sind. */
+  prepend(older) {
+    this.full = older.concat(this.full);
+    this.idx += older.length;
+    this.view.prependBars(older);
+  }
+
   /** Live-Kerzen während des Replays nur merken. */
   feedLive(bars) {
     if (!this.full) return;

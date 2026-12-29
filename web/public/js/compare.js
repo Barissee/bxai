@@ -118,6 +118,15 @@ export class Compare {
   clear() {
     for (const it of [...this.items]) this.remove(it.id);
   }
+  /** Gespeicherten Stand neu übernehmen (von Claude geändert, remote.js). */
+  reload() {
+    this.items = store.get('compare', []).filter((x) => x && x.id && x.pos);
+    this.nextId = Math.max(this.nextId, ...this.items.map((x) => x.id + 1));
+    this.sync();
+    this.#bands();
+    this.freeLayer.request?.();
+    this.env.onSymbols?.();
+  }
   toggle(id) {
     const it = this.items.find((x) => x.id === id);
     if (it) this.update(id, { visible: !it.visible });

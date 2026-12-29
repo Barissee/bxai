@@ -601,6 +601,8 @@ export class Watchlist extends Emitter {
       this.current = Math.min(this.current, this.lists.length - 1);
       this.render();
       this.emit('change', this.symbols); // Kurs-Abos und Listen-Chips (Handy) anpassen
+      clearTimeout(this.placeTimer);
+      this.placeTimer = setTimeout(() => this.#autoPlace(), 2500); // Neues in seine Gruppe – erst, wenn Ruhe ist
     } else if (key === 'notes') {
       this.notes = store.get('notes', {});
       for (const [sym, li] of this.rows) li.classList.toggle('has-note', !!this.notes[sym]);
@@ -621,8 +623,8 @@ export class Watchlist extends Emitter {
     window.dispatchEvent(new Event('resize'));
   }
 
-  #save() {
-    store.set('watchlists', { lists: this.lists, current: this.current });
+  #save(auto = false) {
+    store.set('watchlists', { lists: this.lists, current: this.current }, auto);
     this.emit('change', this.symbols);
   }
 
@@ -884,7 +886,7 @@ export class Watchlist extends Emitter {
       moved = true;
     }
     if (moved) {
-      this.#save();
+      this.#save(true);
       this.render();
     }
   }

@@ -98,6 +98,9 @@ export class DataLayer {
     }
 
     let seriesRows = [];
+    // kommt eine Zeit dazu oder fällt eine weg? Sonst bleibt die Zeitachse, wie sie ist (z. B. jede weitere Indikatorlinie
+    // auf denselben Kerzen) und muss nicht neu aufgebaut und sortiert werden
+    let isPointAdded = false;
 
     if (data.length !== 0) {
       const originalTimes = data.map((d) => d.time);
@@ -119,6 +122,7 @@ export class DataLayer {
           timePointData = createEmptyTimePointData(time);
           this._pointDataByTimePoint.set(horzItemKey, timePointData);
           isTimeScaleAffected = true;
+          isPointAdded = true;
         }
 
         const row = createPlotRow(time, timePointData.index, item, originalTimes[index], dataToPlotRow, customWhitespaceChecker);
@@ -136,7 +140,7 @@ export class DataLayer {
     this._setRowsToSeries(series, seriesRows);
 
     let firstChangedPointIndex = -1;
-    if (isTimeScaleAffected) {
+    if (isTimeScaleAffected && (isPointAdded || this._pointDataByTimePoint.size !== this._sortedTimePoints.length)) {
       // then generate the time scale points
       // timeWeight will be updates in _updateTimeScalePoints later
       const newTimeScalePoints = [];

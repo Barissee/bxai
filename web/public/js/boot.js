@@ -79,7 +79,9 @@ function watchSession() {
 // Jede Änderung hat eine Kennung (Fenster + laufende Nummer); der Server übernimmt jede nur einmal. Kommt
 // eine Änderung doppelt an (z. B. aus dem Postausgang, obwohl sie beim Schließen doch noch ankam),
 // überschreibt sie so keine neueren Änderungen von anderen Geräten.
-const pending = new Map(); // key -> { v, id, n } (noch nicht gesendet)
+// base: nur von selbst Aufgeräumtes (store.set mit auto) – der Stand davor als JSON. Hat das Konto inzwischen einen anderen,
+// nimmt der Server die Änderung nicht an (skipped), und das Fenster holt sich den neuen Stand.
+const pending = new Map(); // key -> { v, id, n, base? } (noch nicht gesendet)
 const latestN = new Map(); // key -> Nummer der letzten Änderung in diesem Fenster
 let seq = 0;
 let timer = 0, sending = false;
@@ -104,32 +106,40 @@ function writeOutbox(box) {
   } catch { /* Speicher voll: dann nur im Arbeitsspeicher */ }
 }
 
-function queue(key, value) {
-  const n = ++seq;
-  const e = { v: value === undefined ? null : value, id: CID + '.' + n.toString(36), n };
+function queue(key, value, base = null) {
+  const n = ++seq, open = pending.get(key);
+  const e = { v: value === undefined ? null : value, id: CID + '.' + n.toString(36), n, base: base === null ? null : open ? open.base : base };
   pending.set(key, e);
   latestN.set(key, n);
-  const box = readOutbox();
-  box.changes[key] = e.v;
-  box.ids[key] = e.id;
-  writeOutbox(box);
+  if (e.base === null) { // Aufgeräumtes darf verloren gehen: es entsteht beim nächsten Öffnen neu
+    const box = readOutbox();
+    box.changes[key] = e.v;
+    box.ids[key] = e.id;
+    writeOutbox(box);
+  }
   clearTimeout(timer);
   timer = setTimeout(flush, 1200);
 }
 
-/** [[key, { v, id }], …] -> { changes, ids } zum Senden */
+/** [[key, { v, id, base }], …] -> { changes, ids, base } zum Senden */
 function pack(entries) {
-  const changes = {}, ids = {};
+  const changes = {}, ids = {}, base = {};
   for (const [k, e] of entries) {
     changes[k] = e.v;
     if (e.id) ids[k] = e.id;
+    if (e.base != null) base[k] = e.base;
   }
-  return { changes, ids };
+  return { changes, ids, base };
+}
+/** Hat der Server etwas nicht angenommen, weil es dort schon Neueres gibt? Dann den Stand holen. */
+async function pullSkipped(r) {
+  const j = r.ok ? await r.json().catch(() => null) : null;
+  if (j?.skipped?.length) await pullAll();
 }
 
 /** Änderungen senden. Liefert die HTTP-Antwort (oder wirft bei Netzwerkfehler). */
-function put({ changes, ids }, keepalive) {
-  const body = JSON.stringify({ changes, ids });
+function put({ changes, ids, base = {} }, keepalive) {
+  const body = JSON.stringify({ changes, ids, ...(Object.keys(base).length ? { base } : {}) });
   // keepalive: die Anfrage läuft weiter, auch wenn die Seite gerade neu lädt (nur für kleine Anfragen).
   // Zeitgrenze: hängt sie im Funkloch fest, würde sonst bis zum Neuladen nichts mehr gespeichert
   return fetch('/api/userdata', { method: 'PUT', headers: API, body, keepalive: keepalive && body.length < 60_000, signal: limit(60_000) });
@@ -191,6 +201,7 @@ async function flush(keepalive = true) {
   const entries = [...pending];
   pending.clear();
   const p = pack(entries);
+  let done = null;
   sending = true;
   inflight = p;
   try {
@@ -202,6 +213,7 @@ async function flush(keepalive = true) {
     else {
       if (r.status === 413) await reportRejected(r, entries[0][0]);
       confirmed(p.changes, p.ids);
+      done = r;
     }
   } catch {
     requeue(entries); // nicht angekommen: später nochmal
@@ -209,6 +221,7 @@ async function flush(keepalive = true) {
     sending = false;
     inflight = null;
   }
+  if (done) pullSkipped(done).catch(() => {});
 }
 /** Seite wird verlassen/versteckt: alles Offene sofort senden – auch was gerade unterwegs ist (diese Anfrage
  *  bricht der Browser beim Neuladen evtl. ab). Was nicht ankommt, bleibt im Postausgang bzw. wird erneut
@@ -219,6 +232,7 @@ function flushNow() {
   pending.clear();
   const p = pack(entries);
   if (inflight) {
+    p.base = { ...Object.fromEntries(Object.entries(inflight.base || {}).filter(([k]) => !(k in p.changes))), ...p.base };
     p.changes = { ...inflight.changes, ...p.changes };
     p.ids = { ...inflight.ids, ...p.ids };
   }
@@ -229,6 +243,7 @@ function flushNow() {
     .then((r) => {
       if (r.ok || r.status === 400 || (r.status === 413 && n === 1)) confirmed(p.changes, p.ids);
       else throw new Error(r.status); // auch 413 mit mehreren: flush() schickt sie dann einzeln
+      setTimeout(() => pullSkipped(r).catch(() => {})); // nach finally
     })
     .catch(() => requeue(entries))
     .finally(() => {
@@ -248,6 +263,8 @@ const unsettled = (k) => pending.has(k) || !!(inflight && k in inflight.changes)
  */
 function applyRemote(changes, since = Infinity, open = null) {
   for (const [k, v] of Object.entries(changes || {})) {
+    const own = pending.get(k);
+    if (own && own.base != null && !open && !(inflight && k in inflight.changes) && !sentNow.has(k)) pending.delete(k); // nur Aufgeräumtes: verfällt
     if (unsettled(k) || open?.has(k) || (latestN.get(k) || 0) > since) continue;
     storeRemote(k, v);
   }

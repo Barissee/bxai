@@ -167,8 +167,8 @@ const RESEARCH_COLS = ['name', 'description', 'logoid', 'type', 'typespecs', 'ex
   'earnings_release_date', 'earnings_release_next_date', 'earnings_release_next_time', 'earnings_per_share_fq', 'earnings_per_share_forecast_fq',
   'earnings_per_share_forecast_next_fq', 'revenue_fq', 'revenue_forecast_fq', 'revenue_forecast_next_fq',
   // Dividenden
-  'dividends_yield_current', 'dividends_per_share_fq', 'dps_common_stock_prim_issue_fy', 'dividend_payout_ratio_ttm', 'ex_dividend_date_recent',
-  'ex_dividend_date_upcoming', 'dividend_payment_date_recent', 'dividend_amount_upcoming',
+  'dividends_yield_current', 'dividends_per_share_fq', 'dps_common_stock_prim_issue_fy', 'dividend_payout_ratio_ttm', 'dividend_ex_date_recent',
+  'dividend_ex_date_upcoming', 'dividend_payment_date_recent', 'dividend_amount_upcoming',
   // Historie (neueste zuerst)
   'fiscal_period_fy_h', 'total_revenue_fy_h', 'gross_profit_fy_h', 'net_income_fy_h', 'free_cash_flow_fy_h', 'total_assets_fy_h', 'total_debt_fy_h',
   'earnings_per_share_basic_fy_h', 'dps_common_stock_prim_issue_fy_h', 'total_revenue_fq_h', 'net_income_fq_h', 'earnings_per_share_diluted_fq_h',
@@ -179,6 +179,10 @@ const RESEARCH_COLS = ['name', 'description', 'logoid', 'type', 'typespecs', 'ex
   'aum', 'expense_ratio', 'asset_class.tr', 'focus.tr', 'issuer', 'index_tracked', 'nav_discount_premium',
   // Krypto
   'market_cap_calc', 'circulating_supply', 'crypto_total_rank', '24h_vol_cmc', 'crypto_common_categories.tr'];
+
+// Die Quelle hat die Ex-Tage umbenannt (Dezember 2026 bemerkt: die alten Namen liefern nichts mehr) – hier heißen sie weiter wie bisher
+const EX_DAYS = { dividend_ex_date_recent: 'ex_dividend_date_recent', dividend_ex_date_upcoming: 'ex_dividend_date_upcoming' };
+const exDays = (v) => v && Object.fromEntries(Object.entries(v).map(([k, x]) => [EX_DAYS[k] || k, x]));
 
 /** Kennzahlen eines Symbols (soweit TradingView sie hat). */
 export async function research(symbol) {
@@ -194,7 +198,7 @@ export async function research(symbol) {
         } catch { /* nächstes Universum */ }
       }
     }
-    const v = res.rows[0]?.values || null;
+    const v = exDays(res.rows[0]?.values) || null;
     return { symbol, data: v };
   });
 }
@@ -331,16 +335,23 @@ export async function dividendCalendar(from, to) {
   return cached(`div|${from}|${to}`, 30 * 60_000, async () => {
     const res = await getScreener({
       market: 'america',
-      columns: ['name', 'description', 'logoid', 'close', 'market_cap_basic', 'aum', 'ex_dividend_date_upcoming', 'dividend_amount_upcoming', 'dividends_yield_current', 'type'],
-      filter: [{ left: 'exchange', operation: 'in_range', right: US_EXCHANGES }, { left: 'ex_dividend_date_upcoming', operation: 'in_range', right: [from, to] }],
+      columns: ['name', 'description', 'logoid', 'close', 'market_cap_basic', 'aum', 'dividend_ex_date_upcoming', 'dividend_amount_upcoming', 'dividends_yield_current', 'type'],
+      filter: [{ left: 'exchange', operation: 'in_range', right: US_EXCHANGES }, { left: 'dividend_ex_date_upcoming', operation: 'in_range', right: [from, to] }],
       sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' },
       range: [0, 300],
     });
     // Vorzugsaktien u. ä. (BAC/PN) auslassen
-    return res.rows.map((r) => ({ symbol: r.symbol, ...r.values })).filter((r) => (r.market_cap_basic || r.aum || 0) >= 1e9 && !String(r.name).includes('/'));
+    return res.rows.map((r) => ({ symbol: r.symbol, ...exDays(r.values) })).filter((r) => (r.market_cap_basic || r.aum || 0) >= 1e9 && !String(r.name).includes('/'));
   });
 }
 
+/** Letzter guter Stand gilt weiter, wenn die Quelle kurz nicht antwortet oder bremst (HTTP 429). */
+let econOld = null;
+const keepEcon = (load) => load().then((list) => (econOld = list), (e) => {
+  if (!econOld) throw e;
+  console.warn(e.message, '– letzter Stand gilt weiter');
+  return econOld;
+});
 /**
  * Wirtschaftskalender dieser Woche (Forex Factory). Der Feed wird höchstens alle 30 Minuten abgefragt.
  * Zeiten kommen als ISO mit Offset; die Webseite rechnet sie in die eigene Zeitzone um.
@@ -348,7 +359,7 @@ export async function dividendCalendar(from, to) {
  * die Mitteilungen in push.js brauchen sie nicht und fragen TradingView deshalb nicht an).
  */
 export async function economicCalendar({ actuals = false } = {}) {
-  const list = await cached('econ', 30 * 60_000, async () => {
+  const list = await cached('econ', 30 * 60_000, () => keepEcon(async () => {
     const r = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', { headers: UA, signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw new Error(`Wirtschaftskalender nicht erreichbar (HTTP ${r.status})`);
     const list = await r.json();
@@ -362,7 +373,7 @@ export async function economicCalendar({ actuals = false } = {}) {
       previous: e.previous || '',
       actual: e.actual || '',
     }));
-  });
+  }));
   if (!actuals) return list;
   const now = Date.now() / 1000;
   const due = list.filter((e) => !e.allDay && !e.actual && e.time <= now + 60);

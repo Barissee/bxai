@@ -1164,5 +1164,9 @@ export function initTrading(ctx) {
     /** Pause erkannt: Live-Kurse bis zur Nachprüfung zurückhalten. */
     hold,
     drawLines,
+    /** Übersicht des Paper-Tradings zeigen. */
+    open: () => setPanel(true),
+    /** Handy/iPad: Die Übersicht liegt über allem – schließen, wenn etwas anderes gezeigt werden soll. */
+    giveWay() { if (mq.matches && !panel.hidden) setPanel(false); },
   };
 }

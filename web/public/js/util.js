@@ -46,12 +46,21 @@ export const store = {
       return fallback;
     }
   },
-  set(key, value) {
-    if (storeMem) storeMem.set(key, value === undefined ? null : JSON.parse(JSON.stringify(value)));
+  /** auto: von selbst Aufgeräumtes (kein Wunsch des Nutzers) – hat Nachrang vor Änderungen von anderswo (boot.js). */
+  set(key, value, auto = false) {
+    const text = JSON.stringify(value === undefined ? null : value);
+    let base = 'null';
+    if (storeMem) {
+      if (storeMem.has(key)) base = JSON.stringify(storeMem.get(key));
+      // Steht schon genau so da (z. B. gerade von einem anderen Gerät gekommen): nicht noch einmal senden – das überschriebe,
+      // was dort inzwischen als Nächstes geändert wurde
+      if (storeMem.has(key) && base === text) return;
+      storeMem.set(key, JSON.parse(text));
+    }
     try {
-      localStorage.setItem(storePrefix + key, JSON.stringify(value));
+      localStorage.setItem(storePrefix + key, text);
     } catch { cacheBroken(); /* Speicher voll: der Server hat die Daten trotzdem */ }
-    storeOnSet?.(key, value);
+    storeOnSet?.(key, value, auto ? base : null);
   },
   /** Alle belegten Schlüssel mit diesem Anfang. */
   keys(prefix) {
@@ -193,17 +202,7 @@ export function debounce(fn, ms) {
 }
 
 /** Kleines Ereignissystem. */
-export class Emitter {
-  #h = new Map();
-  on(ev, fn) {
-    if (!this.#h.has(ev)) this.#h.set(ev, new Set());
-    this.#h.get(ev).add(fn);
-    return () => this.#h.get(ev).delete(fn);
-  }
-  emit(ev, ...a) {
-    for (const fn of this.#h.get(ev) || []) fn(...a);
-  }
-}
+export { Emitter } from './emitter.js';
 
 /** Stern rechts in einer Menüzeile: { on: () => boolean, toggle: () => void, title }. Das Menü bleibt beim Anklicken offen. */
 function starFor(star) {

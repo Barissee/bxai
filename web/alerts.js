@@ -243,7 +243,7 @@ function logical(bars, t) {
 }
 
 /** Lage der Linie an der aktuellen (letzten) Kerze. */
-async function lineLevel(a) {
+export async function lineLevel(a) {
   const { pts, tf, session } = a.line;
   const step = tfSeconds(tf);
   const t0 = Math.min(pts[0].t, pts[1].t);

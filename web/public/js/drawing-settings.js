@@ -313,6 +313,12 @@ const NO_COLOR = new Set(['vprofile', 'optProfile', 'image', 'xpost', 'idea', 'e
 /** Weder Linienstärke noch Linienart. */
 const NO_LINE = new Set(['vprofile', 'avprofile', 'optProfile', 'image', 'emoji', 'sticker', 'iconmark', ...Object.keys(SIZES)]);
 
+/** Alles Einstellbare eines Werkzeugs – daraus baut test/claude-katalog.mjs die Liste für Claude (connector-katalog.js). */
+export const describeTool = (type) => ({
+  inputs: [...(INPUTS[type] || []), ...(STYLE_EXTRA[type] || [])], levels: LEVELS[type] || null, size: SIZES[type]?.[0] || null,
+  text: HAS_TEXT.has(type), fill: !NO_FILL.has(type), labels: !NO_LABELS.has(type), color: !NO_COLOR.has(type), line: !NO_LINE.has(type),
+});
+
 // ---------------------------------------------------------------- Vorlagen (Standard je Werkzeug)
 const tplKey = 'drawingDefaults';
 /** Gespeicherter Standard eines Werkzeugs (Farbe, Linie, Eingaben, Level …) für neue Zeichnungen. */

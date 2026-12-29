@@ -44,6 +44,27 @@ Set these as environment variables.
 | `FV_OPTCOLLECT=0`, `FV_CANDLECOLLECT=0` | Turn off the options and candle collectors, which save data for watchlist symbols |
 | `FV_ELLIOTT_ENGINE` | Path to your own Elliott wave engine |
 
+## Connect Claude
+
+bxai has a built-in connector (MCP with OAuth 2.1). Your own Claude can then read and change what you can do yourself in your
+account: chart, indicators, drawings, watchlists, alerts, notes, settings, notifications and paper trading. It can also read
+candles, quotes, news, calendars, the screener and options data.
+
+- **Claude Code on the same computer:** run `claude mcp add --transport http bxai http://localhost:3000/mcp`, start Claude Code,
+  type `/mcp` and sign in.
+- **Claude on the web, desktop or phone:** these need an address Claude can reach over the internet, so bxai must run behind
+  HTTPS on your own domain. Add the domain to `FV_HOSTS`, and have the proxy or tunnel pass on `Host` and
+  `X-Forwarded-Proto: https`. Then open the account menu → "Connect to Claude …" and follow the steps there.
+
+Good to know:
+
+- You sign in on your own bxai page. Claude never sees your password, only a key you can remove in the account menu at any time.
+- You choose between reading only and reading and changing. The last 40 changes can be undone in the account menu.
+- Not possible for Claude: password, passkeys, sign-ins, deleting the account, the admin panel, uploading pictures.
+- What Claude reads is sent to Anthropic, the company behind Claude.
+- `acc_data/connector.json` holds the connections and the signing key. Keep it private. The daily backup leaves it out.
+- Elliott wave analysis only works with [your own engine](#elliott-wave-engine).
+
 ## Drawing tools
 
 Pick a tool on the left (small arrow or right-click opens the group) or with the pencil button on phones and tablets.
@@ -101,15 +122,21 @@ export async function analyze(bars, { levels, patterns, fixed }) {
 | --- | --- |
 | `server.js` | Web server, REST API and WebSocket |
 | `accounts.js`, `passkeys.js`, `limits.js` | Accounts, sign-in and rate limits |
+| `connector.js` | Connecting Claude: sign-in (OAuth) and the `/mcp` interface |
+| `connector-tools.js`, `connector-more.js`, `connector-draw.js`, `connector-kit.js` | The tools Claude can use |
+| `connector-katalog.js` | Generated list of indicators and drawing tools for Claude |
 | `datasource/` | Quotes, screener, calendar and options data |
 | `datasource/xpost.js` | Name, text and date of an X post for the drawing of the same name |
 | `alerts.js`, `push.js` | Price alerts and push notifications |
 | `public/js/main.js` | Entry point of the web app |
+| `public/js/connect.js`, `connections.js`, `remote.js` | Consent page, account menu entry, and showing changes made by Claude at once |
+| `public/js/olderbars.js` | Loads older candles while you scroll back |
 | `public/js/bxchart/` | The chart, based on TradingView Lightweight Charts™ |
 | `public/js/drawings.js` | Drawing tools: selecting, moving, undo |
 | `public/js/linetools.js`, `fibtools.js`, `forecasttools.js`, `patterntools.js`, `shapetools.js`, `notetools.js` | The tools of each group; shared parts in `drawkit.js` |
 | `public/js/drawing-edit.js`, `drawing-settings.js`, `artlib.js` | Text editor and pickers, settings dialog, own icons and stickers |
 | `public/js/i18n.js` | English translations (the source language is German) |
 | `test/timer.mjs` | Tests for the candle countdown: `node test/timer.mjs` |
+| `test/claude-katalog.mjs` | Checks that `connector-katalog.js` matches the code; `--bauen` rebuilds it |
 
 Code comments are in German.

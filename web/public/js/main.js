@@ -1,5 +1,5 @@
 // bxai.one – verbindet Chart, Zeichenwerkzeuge, Indikatoren, Watchlist und Live-Daten.
-import { $, store, css, designLabel, viewLabel, tfLabel, escapeHtml, debounce, openMenu, setupDialog, TF_SECONDS, parseTf, normTf, biggerTf, phoneMq, shareImage, serverGone } from './util.js';
+import { $, store, css, designLabel, viewLabel, tfLabel, escapeHtml, debounce, openMenu, setupDialog, INTRADAY, TF_SECONDS, parseTf, normTf, biggerTf, phoneMq, shareImage, serverGone } from './util.js';
 import { ChartView, CHART_TYPES, snapOf, gridSettings, GRID_DEFAULTS } from './chart.js';
 import { DEFS } from './indicators.js';
 import { Drawings, TOOLS, COLORS } from './drawings.js';
@@ -29,9 +29,13 @@ import { currentUser, logout, notify } from './boot.js';
 import { BAR, toolIcon } from './toolbaricons.js';
 import { RangeTools } from './rangetools.js';
 import { drawFavs } from './drawfavs.js';
+import { initRemote } from './remote.js';
+import { CAL_EVENT } from './calendar.js';
+import { OlderBars, indicatorNeed } from './olderbars.js';
+import { tpoSession } from './tpo.js';
 import { accountItems, accountAction } from './account.js';
 import { onOpenCalendar, claimPush } from './pushnotify.js';
-import { initAlerts, alertQuote, drawingAlertable, hasDrawingAlert, toggleDrawingAlert, syncDrawings, toggleLevelAlert, hasLevelAlert, BELL as ALERT_BELL } from './alerts.js';
+import { initAlerts, openAlerts, closeAlerts, alertQuote, drawingAlertable, hasDrawingAlert, toggleDrawingAlert, syncDrawings, toggleLevelAlert, hasLevelAlert, BELL as ALERT_BELL } from './alerts.js';
 import { Elliott, elliottSettingsHtml, ELLIOTT_DEFAULTS, elliottPanelHtml, wireBarsControl, readBars, wantBars, MAX_BARS, setMaxBars, modeOpts } from './elliott.js';
 
 // ==================================================================== Beschriftungen nicht anklickbar
@@ -303,7 +307,9 @@ async function load(symbol = state.symbol, tf = state.tf, wanted = null) {
   updateQuoteSubscription();
   setMessage(t('Lade {s} …', { s: symbol }));
   try {
-    const count = Math.max(COUNT, elliott.enabled ? wantBars(elliott.opts.bars) : 0);
+    // Bar-Replay läuft: so weit zurück laden, dass der Zeitpunkt des Replays dabei ist
+    const back = replay.active && replay.cutTime ? Math.ceil((Date.now() / 1000 - replay.cutTime) / (TF_SECONDS[tf] || 86400)) + COUNT : 0;
+    const count = Math.max(COUNT, elliott.enabled ? wantBars(elliott.opts.bars) : 0, Math.min(back, MAX_BARS));
     const session = await sessionFor(symbol);
     if (id !== state.loadId) return;
     const res = await fetch(candleUrl(symbol, tf, count, session));
@@ -330,8 +336,10 @@ async function load(symbol = state.symbol, tf = state.tf, wanted = null) {
     live.subscribeBars(symbol, tf, session, symSettings.adjustDiv ? 'dividends' : '');
     extPrice.update(); // zweite Preismarke für das neue Symbol / die neue Handelszeit
     applySessionInfo(symbol); // Handelszeiten: Hintergrund vor-/nachbörslich, Börsen-Zeitzone
-    // Nur die Startmenge (z. B. 1.500) geliefert -> es gibt wohl mehr: automatisch alle laden
-    if (data.length >= count && count < MAX_BARS) loadAllBars();
+    // Nur die Startmenge (z. B. 1.500) geliefert -> es gibt wohl mehr. Tag, Woche, Monat: gleich alle laden (wenige).
+    // Minuten, Stunden, Sekunden: erst beim Scrollen, stückweise (olderbars.js) – zehntausende auf einmal machen den Chart zäh
+    if (INTRADAY.has(tf)) olderBars.check();
+    else if (data.length >= count && count < MAX_BARS) loadAllBars();
     updateTitle();
     elliott.run();
   } catch (e) {
@@ -697,8 +705,10 @@ $('chartTypeBtn').addEventListener('click', () => {
 });
 
 // ==================================================================== Indikatoren
-for (const saved of store.get('indicators', [{ type: 'VOL' }])) view.indicators.add(saved.type, saved);
-view.on('indicators', () => store.set('indicators', view.indicators.serialize()));
+const loadIndicators = () => { for (const saved of store.get('indicators', [{ type: 'VOL' }]) || []) view.indicators.add(saved.type, saved); };
+loadIndicators();
+let indsFromStore = false; // gerade aus dem Konto übernommen (Claude): nicht noch einmal speichern
+view.on('indicators', () => { if (!indsFromStore) store.set('indicators', view.indicators.serialize()); });
 
 // Zuletzt bestätigte Einstellungen je Indikator-Typ: neu hinzugefügte Indikatoren übernehmen sie
 const IND_TPL = 'indicatorDefaults';
@@ -1196,6 +1206,43 @@ elliott.beforeRun = async (want) => {
   }
 };
 
+// ==================================================================== Ältere Kerzen beim Scrollen
+const ownBars = () => (replay.active ? replay.full : view.bars);
+/** count Kerzen vom neuesten Stand an: die, die im Chart noch fehlen, kommen links davor. Die Ansicht bleibt stehen. */
+async function loadOlder(count) {
+  const id = state.loadId;
+  // „to“: der Server schickt nur, was älter ist als die erste Kerze im Chart
+  const res = await fetch(candleUrl(state.symbol, state.tf, count, state.active) + '&to=' + ownBars()[0].time);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  await olderBars.untilIdle();
+  // inzwischen anderes Symbol, oder die ganze Historie ist schon da (Klick auf den Zähler, Elliott)
+  if (id !== state.loadId || state.ext || count <= state.requested) return;
+  const first = ownBars()[0].time, older = data.filter((b) => b.time < first);
+  const total = Number(res.headers.get('X-FV-Total')) || data.length;
+  state.requested = count;
+  state.received = older.length ? total : Math.min(total, count - 1); // nichts Älteres mehr: das war der Anfang
+  state.archived = Number(res.headers.get('X-FV-Archive')) || 0;
+  if (older.length) replay.active ? replay.prepend(older) : view.prependBars(older);
+  drawings.changed();
+  updateBarsCount();
+}
+const olderBars = new OlderBars({
+  view,
+  active: () => INTRADAY.has(state.tf) && view.symbol === state.symbol && view.tf === state.tf && !state.ext && state.counting !== state.loadId
+    && !(state.received < state.requested), // weniger geliefert als angefragt: es gibt nichts Älteres
+  have: () => ownBars()?.length || 0,
+  requested: () => state.requested || 0,
+  max: () => MAX_BARS,
+  need: (left, first, reach) => {
+    const ind = indicatorNeed(view.indicators.list, left, (p) => tpoSession(p, state.tf));
+    return { bars: ind.bars, time: Math.min(ind.time, drawings.historyStart(first, first - reach)) };
+  },
+  load: loadOlder,
+});
+view.on('indicators', () => olderBars.check());
+for (const ev of ['saved', 'hidden', 'open-end']) drawings.on(ev, () => olderBars.check());
+
 // ==================================================================== Kerzen-Zähler
 // Zeigt, wie viele Kerzen wirklich im Chart sind. Klick: so viele anfragen wie erlaubt und zählen,
 // was TradingView tatsächlich liefert (weniger als angefragt = Grenze der Datenquelle erreicht).
@@ -1219,6 +1266,7 @@ function updateBarsCount() {
     t('Von {a} bis {b}', { a: fmtDate(view.bars[0].time), b: fmtDate(view.bars.at(-1).time) }),
     limit
       ? t('TradingView liefert hier nicht mehr – das ist die Grenze für dieses Symbol und diesen Zeitrahmen.')
+      : INTRADAY.has(state.tf) && req < MAX_BARS ? t('Ältere Kerzen kommen beim Scrollen dazu. Klicken: alle auf einmal laden (bis {m})', { m: MAX_BARS.toLocaleString(locale) })
       : t('Klicken: alle verfügbaren Kerzen laden und zählen (bis {m})', { m: MAX_BARS.toLocaleString(locale) }),
   ].join('\n');
   el.disabled = state.counting === state.loadId || full;
@@ -2248,3 +2296,126 @@ initMobile({
 renderHistory();
 load().finally(() => dispatchEvent(new Event("fv-ready"))); // Startbildschirm ausblenden
 setTimeout(() => claimPush().catch(() => {}), 5000); // Mitteilungen dieses Geräts gehören zu dieser Anmeldung
+
+// ==================================================================== Änderungen von Claude (remote.js)
+/** Handy: der Chart liegt unter Watchlist und Märkten – nach vorn holen. */
+function showChart() {
+  trading.giveWay();
+  if (hub.isOpen()) hub.close();
+  const tab = phoneMq.matches && document.querySelector('#mTabs [data-tab="chart"]');
+  if (tab && !tab.classList.contains('active')) tab.click();
+}
+/** Warten, bis das gewählte Symbol geladen ist (höchstens 20 Sekunden). */
+async function chartReady() {
+  for (let i = 0; i < 80; i++) {
+    if (view.bars.length && view.symbol === state.symbol && view.tf === state.tf && !$('message').textContent) return true;
+    await new Promise((ok) => setTimeout(ok, 250));
+  }
+  return false;
+}
+/** Zu einem Zeitpunkt springen; reicht der Chart nicht so weit zurück, werden ältere Kerzen geholt. */
+async function goToTime(sec) {
+  if (!(await chartReady())) return;
+  for (let i = 0; i < 4 && sec < ownBars()[0].time; i++) {
+    const b = ownBars(), per = Math.max(1, (b.at(-1).time - b[0].time) / (b.length - 1));
+    const count = Math.min(MAX_BARS, Math.ceil(b.length + ((b[0].time - sec) / per) * 1.1 + 300));
+    if (state.ext || count <= (state.requested || 0)) break;
+    await loadOlder(count).catch(() => {});
+  }
+  const l = view.timeToLogical(sec), r = view.visibleRange, span = Math.max(40, Math.min(400, r ? r.to - r.from : 180));
+  view.showLogical(l - span / 2, l + span / 2);
+}
+const applyChart = (keys) => {
+  const session = keys.has('session') ? store.get('session', 'regular') : state.session, other = session !== state.session;
+  state.session = session;
+  showChart();
+  const symbol = keys.has('symbol') ? store.get('symbol', state.symbol) : state.symbol, tf = keys.has('tf') ? store.get('tf', state.tf) : state.tf;
+  if (symbol !== state.symbol || tf !== state.tf || other || !view.bars.length) load(symbol, tf); // sonst ist es schon zu sehen
+};
+let replayWish = 0;
+const applyElliott = () => {
+  const on = !!store.get('elliott.on', false);
+  elliott.opts = { ...ELLIOTT_DEFAULTS, ...store.get('elliott.opts', {}) };
+  if (on !== elliott.enabled) elliott.setEnabled(on);
+  else if (on) elliott.run(true);
+};
+const applyMagnet = () => {
+  drawings.magnet = !!store.get('magnet', false);
+  drawings.magnetMode = store.get('magnetMode', 'strong');
+  drawings.emit('magnet', drawings.magnet);
+};
+initRemote({
+  who: currentUser,
+  apply: {
+    symbol: applyChart, tf: applyChart, session: applyChart,
+    customTfs: () => renderTimeframes(),
+    chartType() {
+      if (view.type === store.get('chartType', 'candles')) return;
+      view.setType(store.get('chartType', 'candles'));
+      renderChartTypeBtn();
+      drawings.changed();
+    },
+    indicators() {
+      indsFromStore = true;
+      try {
+        view.indicators.clear();
+        loadIndicators();
+        view.emit('indicators'); // auch wenn jetzt keiner mehr da ist
+      } finally { indsFromStore = false; }
+      view.renderLegends();
+      drawings.changed();
+    },
+    theme: () => setTheme(store.get('theme', null)),
+    lang: () => setLang(store.get('lang', lang)), // lädt die Seite in der neuen Sprache
+    symbolSettings(keys) {
+      const old = symSettings;
+      symSettings = { ...SYM_DEFAULTS, ...store.get('symbolSettings', {}) };
+      view.setSymbolSettings(symSettings);
+      if (view.sessionBg) view.setSessionBackground({ ...view.sessionBg, pre: hexA(symSettings.preColor, symSettings.bgOpacity), post: hexA(symSettings.postColor, symSettings.bgOpacity) });
+      extPrice.update();
+      drawings.changed();
+      if (old.adjustDiv !== symSettings.adjustDiv && !['symbol', 'tf', 'session'].some((k) => keys.has(k))) load(state.symbol, state.tf);
+    },
+    chartEvents: () => chartEvents.setOptions(store.get('chartEvents', {})),
+    'hub.cal'() {
+      dispatchEvent(new Event(CAL_EVENT));
+      if (hub.isOpen() && store.get('hub.tab') === 'calendar') hub.show('calendar');
+    },
+    compare: () => compare.reload(),
+    'elliott.on': applyElliott, 'elliott.opts': applyElliott,
+    magnet: applyMagnet, magnetMode: applyMagnet,
+    drawFavs: () => drawFavs.emit('change'), drawFavBar: () => drawFavs.emit('change'),
+    wlWide: () => watchlist.setWide(!!store.get('wlWide', false)),
+    wlAutoGroup: () => watchlist.setAutoGroup(!!store.get('wlAutoGroup', true)),
+    panel() {
+      const open = !!store.get('panel', true);
+      if (!isDrawer() && !phoneMq.matches && open === $('app').classList.contains('no-panel')) $('panelBtn').click();
+    },
+    watchlists() { // andere Liste geöffnet (der Inhalt der Listen kommt von selbst an)
+      const i = store.get('watchlists', null)?.current;
+      if (Number.isInteger(i) && i !== watchlist.current && watchlist.lists[i]) watchlist.switchList(i);
+    },
+  },
+  commands: {
+    goto(a) { closeAlerts(); showChart(); goToTime(Number(a.time)); },
+    show(a) {
+      if (a.section === 'alerts') return openAlerts();
+      closeAlerts(); // läge sonst davor
+      if (a.section === 'chart') return showChart();
+      if (a.section === 'paper') { showChart(); return trading.open(); }
+      trading.giveWay();
+      hub.show(a.section, a.symbol ? { symbol: a.symbol } : {});
+    },
+    async replay(a) {
+      const nr = ++replayWish; // inzwischen etwas Neueres verlangt (z. B. beenden): das gilt
+      showChart();
+      if (a.stop) return void ((replay.active || replay.selecting) && replay.exit());
+      if (!(await chartReady()) || nr !== replayWish) return;
+      if (replay.active) replay.exit();
+      await goToTime(Number(a.time));
+      if (nr !== replayWish) return;
+      drawings.setTool('cursor');
+      replay.startAt(Number(a.time));
+    },
+  },
+});

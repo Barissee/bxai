@@ -32,6 +32,9 @@ function resolve(p, tf) {
   return { sess, per, tfSec };
 }
 
+/** Wofür ein Profil steht: D(ay), W, M oder Y. */
+export const tpoSession = (params, tf) => resolve(params, tf).sess;
+
 /** Handelszeit über Mitternacht („1700-1600“): so viele Sekunden nach vorn schieben, dass der Abend zum Folgetag zählt. */
 function sessionShift(regular) {
   const m = /(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(regular || '');

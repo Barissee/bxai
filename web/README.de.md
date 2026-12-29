@@ -196,6 +196,29 @@ fakeView.clearWaves();
 - `sessions.json` enthält nur SHA-256-Werte der Anmelde-Cookies, nicht die Cookies selbst.
 - `start-server.bat` legt `server.log` beim (Neu-)Start ab etwa 20 MB als `server.log.1` ab.
 
+## Claude verbinden
+
+Eingebaut ist ein Connector (MCP mit OAuth 2.1). Dein eigenes Claude kann damit in deinem Konto lesen und ändern, was du dort
+selbst tun kannst: Chart, Indikatoren, Zeichnungen, Watchlists, Alarme, Notizen, Einstellungen, Mitteilungen und Paper Trading.
+Dazu liest es Kerzen, Kurse, News, Kalender, Screener und Optionsdaten.
+
+- **Claude Code auf demselben Rechner:** `claude mcp add --transport http bxai http://localhost:3000/mcp` ausführen, Claude Code
+  starten, `/mcp` eintippen und anmelden.
+- **Claude im Browser, am PC oder Handy:** braucht eine Adresse, die Claude über das Internet erreicht, also HTTPS mit eigener
+  Domain. Die Domain in `FV_HOSTS` eintragen; Proxy oder Tunnel müssen `Host` und `X-Forwarded-Proto: https` weitergeben.
+  Dann im Kontomenü „Mit Claude verbinden …“ öffnen und den Schritten folgen.
+- Du meldest dich auf deiner eigenen bxai-Seite an. Claude sieht nie dein Passwort, sondern bekommt einen Schlüssel, den du im
+  Kontomenü jederzeit entfernen kannst. Zur Wahl stehen „nur lesen“ und „lesen und ändern“; die letzten 40 Änderungen lassen
+  sich dort zurücknehmen.
+- Ausgenommen sind Passwort, Passkeys, Anmeldungen, Löschen des Kontos, Admin-Bereich und Hochladen von Bildern.
+- Was Claude liest, wird an Anthropic, den Anbieter von Claude, übertragen.
+- `acc_data/connector.json` enthält die Verbindungen und den Schlüssel zum Unterschreiben: nicht weitergeben. Die Sicherung lässt
+  die Datei aus.
+- Die Elliott-Analyse geht nur mit eigener Erkennung (siehe „Elliott-Erkennung“).
+- Code: `connector.js` (Anmeldung, `/mcp`), `connector-tools.js`, `connector-more.js`, `connector-draw.js`, `connector-kit.js`
+  (Werkzeuge), `public/js/connect.js`, `connections.js`, `remote.js`. Nach Änderungen an Indikatoren oder Zeichenwerkzeugen:
+  `node test/claude-katalog.mjs --bauen`.
+
 ## Umgebungsvariablen
 
 | Name | Bedeutung |

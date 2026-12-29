@@ -1,15 +1,17 @@
-// Konto verwalten: Passwort ändern, Face ID / Passkeys, auf anderen Geräten abmelden, Konto löschen.
+// Konto verwalten: Passwort ändern, Face ID / Passkeys, mit Claude verbinden (connections.js), auf anderen Geräten abmelden, Konto löschen.
 // Aufgerufen aus dem Kontomenü (main.js; Handy: ⋯-Menü der Watchlist in mobile.js).
 import { t, locale } from './i18n.js';
 import { escapeHtml } from './util.js';
 import { passkeySupported, registerOptions, passkeyRegister, passkeyList, passkeyDelete, deviceName } from './passkey.js';
 import { currentUser, accountPost, leaveDeletedAccount, leavingSoon, notify } from './boot.js';
 import { saveWallFile } from './chartbg.js';
+import { connectionsDialog } from './connections.js';
 
 /** Einträge fürs Kontomenü (vor „Abmelden“). Das Admin-Panel steht bewusst nicht im Menü: nur über bxai.one/admin. */
 export const accountItems = () => [
   { id: 'acc-password', label: t('Passwort ändern …') },
   ...(passkeySupported() ? [{ id: 'acc-passkey', label: t('Face ID / Passkeys …') }] : []),
+  { id: 'acc-claude', label: t('Mit Claude verbinden …') },
   { id: 'acc-others', label: t('Auf anderen Geräten abmelden') },
   { id: 'acc-delete', label: t('Konto löschen …') },
 ];
@@ -18,6 +20,7 @@ export const accountItems = () => [
 export function accountAction(id) {
   if (id === 'acc-password') passwordDialog();
   else if (id === 'acc-passkey') passkeyDialog();
+  else if (id === 'acc-claude') connectionsDialog();
   else if (id === 'acc-others') logoutOthers();
   else if (id === 'acc-delete') deleteDialog();
   else return false;

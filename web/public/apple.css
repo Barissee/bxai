@@ -331,7 +331,9 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   }
 
   /* Kopfleiste: Werkzeugleiste eines macOS-Fensters */
-  .topbar { background: transparent; border-bottom: 0; padding: 0 4px; }
+  /* oben so viel Platz wie der Abstand (6 px) unter der Leiste: so sitzen die Knöpfe zwischen Fensterrand und Chart genau mittig */
+  .topbar, html.tablet .topbar { padding-top: 6px; }
+  .topbar { background: transparent; border-bottom: 0; padding-left: 4px; padding-right: 4px; }
   .sep { background: var(--ios-sep); }
   .icon-btn, .text-btn, .symbol-btn, .tf-group button { border-radius: 8px; }
   .icon-btn:hover, .text-btn:hover, .symbol-btn:hover, .tf-group button:hover { background: var(--ios-fill); }

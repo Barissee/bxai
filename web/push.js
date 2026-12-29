@@ -349,6 +349,39 @@ export async function pushToUser(user, make, ttl = 6 * 3600) {
   return r.filter((x) => x.ok).length;
 }
 
+// ---------------------------------------------------------------- Für Claude (connector-more.js)
+// Nur die Einstellungen schon angemeldeter Geräte; Adresse und Schlüssel eines Geräts verlassen den Server nicht.
+
+const SERVICES = [['push.apple.com', 'iPhone, iPad or Mac (Apple)'], ['googleapis.com', 'Chrome, Edge or Android (Google)'], ['push.services.mozilla.com', 'Firefox'], ['notify.windows.com', 'Windows']];
+const shown = (s) => ({ cal: s.cal !== false, alerts: s.alerts !== false, lead: s.lead, cur: s.cur });
+export async function pushDevices(user) {
+  await ready;
+  return db.subs.filter((s) => s.user === user).map((s) => ({ id: s.id, service: SERVICES.find(([h]) => new URL(s.endpoint).hostname.endsWith(h))?.[1] || 'other', since: s.created || 0, paused: !signedIn(s), ...shown(s) }));
+}
+/** ch: { cal?, alerts?, lead?, cur? } -> { before, after } oder null (kein solches Gerät dieses Kontos). */
+export async function changePush(user, id, ch) {
+  await ready;
+  const s = db.subs.find((x) => x.id === id && x.user === user);
+  if (!s) return null;
+  const before = structuredClone(shown(s));
+  if (typeof ch.cal === 'boolean') s.cal = ch.cal;
+  if (typeof ch.alerts === 'boolean') s.alerts = ch.alerts;
+  if (ch.lead) s.lead = cleanLead(ch.lead);
+  if (ch.cur) s.cur = cleanCur(ch.cur);
+  await save();
+  return { before, after: structuredClone(shown(s)) };
+}
+/** Testnachricht an ein Gerät; { sent, error? }. */
+export async function testPush(user, id) {
+  await ready;
+  const s = db.subs.find((x) => x.id === id && x.user === user);
+  if (!s) return { sent: false, error: 'unknown device' };
+  if (Date.now() - (testAt.get(id) || 0) < 10_000) return { sent: false, error: 'wait 10 seconds between tests' };
+  testAt.set(id, Date.now());
+  const r = await deliver(s, { title: '🔔 bxai.one', body: s.lang === 'en' ? 'Test message, requested through Claude.' : 'Testnachricht, über Claude angefordert.', tag: 'test', url: '/' }, 300);
+  return { sent: r.ok, ...(r.ok ? {} : { error: 'the push service refused the message' }) };
+}
+
 // ---------------------------------------------------------------- Schnittstelle
 
 /** Bearbeitet /api/push/*; liefert false, wenn die Adresse nicht dazugehört. session: { sid, user } der Anfrage (accounts.js). */

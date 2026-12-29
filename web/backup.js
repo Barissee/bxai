@@ -3,7 +3,7 @@
 //       - FV_BACKUP_DISK   Ordner auf einer zweiten Festplatte (30 Tage; unveränderte Dateien als harte Verknüpfung)
 //       - FV_BACKUP_CLOUD  Ordner, den ein Cloud-Dienst abgleicht (14 Tage, ohne Chart-Hintergründe)
 //   * Optionsdaten und Kerzen-Archiv (opt_data, candle_data): Spiegel in FV_BACKUP_DISK/archiv, dort wird nie gelöscht.
-// Zugangsdaten (.env…, .tv-session.json) und aktive Anmeldungen (sessions.json) werden bewusst NICHT gesichert – eine
+// Zugangsdaten (.env…, .tv-session.json) und aktive Anmeldungen (sessions.json, connector.json) werden bewusst NICHT gesichert – eine
 // zurückgespielte alte Kopie würde sonst abgemeldete Geräte wieder anmelden. Fehlt ein Ziel, wird es übersprungen.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -116,7 +116,7 @@ export function startBackup({ root, accDir, optDir, candleDir }) {
           await fs.rm(dest, { recursive: true, force: true }); // halbe Kopie von vorhin (abgebrochen)
           const prevDay = t.link ? (await fs.readdir(daily).catch(() => [])).filter((n) => DAY_RE.test(n) && n < day).sort().at(-1) : null;
           const prev = prevDay ? path.join(daily, prevDay) : null;
-          const r1 = await copyTree(accDir, path.join(dest, 'acc_data'), { skip: (n) => n === 'sessions.json' || (!t.media && n === 'media'), prev: prev && path.join(prev, 'acc_data') });
+          const r1 = await copyTree(accDir, path.join(dest, 'acc_data'), { skip: (n) => n === 'sessions.json' || n === 'connector.json' || (!t.media && n === 'media'), prev: prev && path.join(prev, 'acc_data') });
           const r2 = await copyTree(root, path.join(dest, 'web'), { skip: (n) => CODE_SKIP.has(n) || n.startsWith('.env'), prev: prev && path.join(prev, 'web') });
           const eng = path.join(base, 'elliott');
           const r3 = (await exists(eng)) ? await copyTree(eng, path.join(dest, 'elliott'), { skip: (n) => CODE_SKIP.has(n), prev: prev && path.join(prev, 'elliott') }) : { files: 0, bytes: 0 };

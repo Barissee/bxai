@@ -1,11 +1,8 @@
 // Wechselkurse in US-Dollar für Paper Trading (Konto in USD).
 import { locale } from './i18n.js';
+import { USD_LIKE, SUB_UNITS as SUB } from './papercore.js';
 // Währung eines Symbols kommt aus /api/symbol (Kursdaten), der Kurs aus FX_IDC:<CUR>USD (Tageskerze).
 // rate(symbol) liefert sofort den bekannten Faktor (Preis × Faktor = USD) oder null und lädt im Hintergrund.
-
-const USD_LIKE = new Set(['USD', 'USDT', 'USDC', 'BUSD', 'FDUSD', 'DAI', 'TUSD', 'USDP']);
-// Untereinheiten: Kurse in Pence/Agorot/Cent
-const SUB = { GBX: ['GBP', 0.01], GBp: ['GBP', 0.01], ILA: ['ILS', 0.01], ZAC: ['ZAR', 0.01], ZAc: ['ZAR', 0.01] };
 
 const symCur = new Map(); // symbol -> Währung | '' (unbekannt = wie USD) | Promise
 const curRate = new Map(); // Währung -> { v, at } | Promise

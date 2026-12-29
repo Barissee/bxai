@@ -955,6 +955,7 @@ export function initMobile(opts = {}) {
       face: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><path d="M9 9v1.5M15 9v1.5M12 9v4l-1 .5M9.5 16c1.5 1 3.5 1 5 0"/></svg>',
       user: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0115 0"/></svg>',
       key: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16.5 6.5l2.5 2.5M14.5 8.5l2 2"/></svg>',
+      link: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 005.7 0l3.1-3.1a4 4 0 00-5.7-5.7L12 6.3"/><path d="M14 10a4 4 0 00-5.7 0l-3.1 3.1a4 4 0 005.7 5.7L12 17.7"/></svg>',
       devices: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="13" height="9.5" rx="1.2"/><path d="M6.5 18h6"/><rect x="17" y="9" width="4.5" height="10" rx="1"/></svg>',
       up: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
     };
@@ -1072,6 +1073,7 @@ export function initMobile(opts = {}) {
           + (bigTouch() ? row('style', WICO.style, designLabel()) + '<hr>' : '')
           + row('acc-password', WICO.key, t('Passwort ändern …'))
           + (passkeySupported() ? row('acc-passkey', WICO.face, t('Face ID / Passkeys …')) : '')
+          + row('acc-claude', WICO.link, t('Mit Claude verbinden …'))
           + row('acc-others', WICO.devices, t('Auf anderen Geräten abmelden'))
           + row('acc-delete', WICO.del, t('Konto löschen …'))
           + '<hr>'

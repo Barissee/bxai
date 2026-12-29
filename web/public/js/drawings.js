@@ -83,6 +83,10 @@ function waveBase(d) {
   return d.labels === false ? base.map(() => '') : base;
 }
 
+// Zeichnungen, die über ihre Punkte hinaus nach rechts laufen oder ab dem Anker rechnen (historyStart)
+const ENDLESS = new Set(['ray', 'extended', 'pitchfork', 'schiff', 'schiffmod', 'insidefork', 'pitchfan', 'fibfan', 'fibchannel', 'fibtime', 'fibtrendtime',
+  'fibcircles', 'fibarcs', 'fibspiral', 'fibwedge', 'gannfan', 'cyclelines', 'timecycles', 'sine', 'avwap', 'avprofile']);
+
 export class Drawings extends Emitter {
   /**
    * @param view ChartView
@@ -176,6 +180,25 @@ export class Drawings extends Emitter {
     this.emit('selection', null);
     this.emit('history');
     this.emit('open-end');
+  }
+
+  /**
+   * Wie weit zurück der Chart Kerzen braucht, damit Zeichnungen richtig liegen (Unix-Sekunden, Infinity = egal): Der Anfang
+   * einer Linie, die bis zu den geladenen Kerzen reicht, muss selbst dabei sein, sonst stimmt ihre Steigung nicht.
+   * first: älteste geladene Kerze, limit: weiter zurück gibt es ohnehin keine.
+   */
+  historyStart(first, limit) {
+    let out = Infinity;
+    if (this.hidden) return out;
+    for (const d of this.items) {
+      const times = (d.points || []).map((p) => p.time).filter(Number.isFinite);
+      if (!times.length) continue;
+      const from = Math.min(...times);
+      if (from >= first || from < limit) continue;
+      const on = ENDLESS.has(d.type) || (times.length > 1 && (Math.max(...times) >= first || opt(d, 'extendRight')));
+      if (on) out = Math.min(out, from);
+    }
+    return out;
   }
 
   #save() {

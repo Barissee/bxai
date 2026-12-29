@@ -57,11 +57,12 @@ import { initAccounts, handleAccounts, userOf, sessionOf, sessionAlive, onRevoke
 import { startCollector, collectorStatus, readDay, dayTimes } from './optcollector.js';
 import { startCandleCollector, olderBars, archiveFirst, markComplete, noteSymbol } from './candlecollector.js';
 import { handleAdmin } from './admin.js';
-import { initPush, handlePush } from './push.js';
+import { initPush, handlePush, pushDevices, changePush, testPush } from './push.js';
 import { createBundler } from './bundle.js';
-import { startAlerts, alertStatus, activeFor } from './alerts.js';
+import { startAlerts, alertStatus, activeFor, lineLevel } from './alerts.js';
 import { startBackup, backupStatus } from './backup.js';
 import { createSlots, createRate } from './limits.js';
+import { createConnector } from './connector.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1'; // nur lokal erreichbar
@@ -175,7 +176,10 @@ function elliottLimit(fn) {
  * passen nicht), wie bisher alles bei TradingView; fehlt dort der Anfang, ältere Kerzen aus dem Archiv davor.
  * Ergebnis: Kerzen-Array mit .archived (davon aus dem Archiv) und .fetchedAt.
  */
-async function loadBars({ symbol, tf, count, session = 'regular', adjustment }) {
+// Nachladen beim Scrollen: gleich eine größere Stufe holen und einige Minuten behalten, dann kommt das nächste Stück ohne neuen Abruf
+const OLDER_STEPS = [5000, 10_000, 20_000, 40_000];
+const OLDER_AGE = 5 * 60_000;
+async function loadBars({ symbol, tf, count, session = 'regular', adjustment, older = false }) {
   const q = { symbol, timeframe: tf, session: sessionArg(session), ...(adjustment ? { adjustment } : {}) };
   if (!adjustment && !/S$/.test(tf)) {
     const hit = await archiveFirst({ symbol, tf, session, count }, (n) => source.candles({ ...q, count: n })).catch((e) => {
@@ -184,7 +188,9 @@ async function loadBars({ symbol, tf, count, session = 'regular', adjustment }) 
     });
     if (hit) return hit;
   }
-  const bars = await source.candles({ ...q, count });
+  const ask = older ? Math.max(count, Math.min(source.maxBars(), OLDER_STEPS.find((n) => n >= count) || count)) : count;
+  const got = await source.candles({ ...q, count: ask, ...(older ? { maxAge: OLDER_AGE } : {}) });
+  const bars = got.length > count ? Object.assign(got.slice(-count), { fetchedAt: got.fetchedAt }) : got;
   // TradingView liefert weniger als verlangt (Anfang seiner Historie): ältere Kerzen aus dem Archiv davor.
   // Nicht bei Dividenden-Anpassung (Archiv: nur Splits).
   if (bars.length && bars.length < count && !adjustment) {
@@ -459,15 +465,22 @@ async function handleApi(url, res, req) {
     const tf = url.searchParams.get('tf') || 'D';
     const count = Math.min(Math.max(parseInt(url.searchParams.get('count') || '1500', 10) || 1500, 10), source.maxBars());
     const session = url.searchParams.get('session') || 'regular';
+    const to = parseInt(url.searchParams.get('to') || '', 10) || 0; // nur Kerzen vor dieser Zeit schicken (der Chart hat den Rest schon)
     const bad = checkQuery(symbol, tf, session);
     if (bad) return sendJson(res, 400, { error: bad });
     try {
-      const bars = await loadBars({ symbol, tf, count, session, adjustment: adjustArg(url.searchParams.get('adjust')) });
+      const bars = await loadBars({ symbol, tf, count, session, adjustment: adjustArg(url.searchParams.get('adjust')), older: to > 0 });
       if (/S$/.test(tf)) secondsOk = true;
       if (bars.length && count > 50) noteSymbol(symbol).catch(() => {}); // im Chart geöffnet: ab jetzt mitsammeln
       // Alter des Stands (ms; Zwischenspeicher): beim Nachladen behält der Browser neuere Live-Kerzen
       if (bars.fetchedAt) res.setHeader('X-FV-Age', String(Math.max(0, Date.now() - bars.fetchedAt)));
       if (bars.archived) res.setHeader('X-FV-Archive', String(bars.archived)); // davon aus dem eigenen Archiv
+      if (to > 0) {
+        res.setHeader('X-FV-Total', String(bars.length)); // so viele sind es insgesamt (weniger als count: Anfang der Historie)
+        let end = bars.length;
+        while (end > 0 && bars[end - 1].time >= to) end--;
+        return sendJson(res, 200, bars.slice(0, end));
+      }
       return sendJson(res, 200, bars);
     } catch (e) {
       if (notEntitled(e)) secondsOk = false;
@@ -677,6 +690,15 @@ const adminCtx = {
   backup: backupStatus,
 };
 
+// Claude mit einem Konto verbinden: Anmeldung (/oauth/…), Schnittstelle (/mcp) und Kontomenü (/api/connector)
+const handleConnector = createConnector({
+  loadBars, checkQuery, publicDir: PUBLIC,
+  search: source.search, quotes: source.quotes, symbolInfo: source.symbolInfo, maxBars: source.maxBars,
+  markets, options, symbolEvents, xPost, elliottFor, elliottSlots, lineLevel,
+  push: { devices: pushDevices, change: changePush, test: testPush },
+  errorText: (e) => errorBody(e).error,
+});
+
 const server = http.createServer(async (req, res) => {
   // Schutz-Header für alle Antworten: nicht in fremde Seiten einbetten (unsichtbare Klick-Fallen),
   // Dateitypen nicht erraten, an fremde Seiten nur die Domain als Herkunft weitergeben
@@ -701,6 +723,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (await handleAccounts(req, res, url)) return; // Konten: /api/auth/*, /api/userdata
     if (await handleAdmin(req, res, url, adminCtx)) return; // Admin-Panel: /api/admin/* (nur Rolle „admin“)
+    if (await handleConnector(req, res, url)) return; // Claude verbinden: /mcp, /oauth/*, /api/connector
     if (url.pathname === '/api/options/collector') {
       // Stand des Options-Sammlers – nur direkt am Server (nicht über den Cloudflare-Tunnel)
       if (!isLocalReq(req)) return sendJson(res, 403, { error: 'Nur lokal' });

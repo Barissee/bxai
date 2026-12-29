@@ -359,6 +359,11 @@ export function openNewAlert(prefill = {}) {
 
 const fmtWhen = (ms) => new Date(ms).toLocaleString(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
+/** Offene Alarm-Liste schließen (Claude soll gerade etwas anderes zeigen). */
+export function closeAlerts() {
+  panel?.el.remove();
+  panel = null;
+}
 /** Liste aller Alarme mit Mitteilungs-Schalter dieses Geräts. */
 export function openAlerts() {
   if (panel) return;

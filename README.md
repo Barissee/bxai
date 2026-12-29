@@ -55,6 +55,8 @@ Not included in bxai: Pine Script, broker connections and the TradingView commun
 - **Alerts:** checked on the server and sent to your phone, even when the app is closed (needs an HTTPS address)
 - **Options data for US stocks:** implied volatility, skew, max pain, open interest, gamma and options flow
 - **Markets:** stock, ETF and crypto screener, heatmap, seasonality, news, earnings and economic calendar
+- **Works with Claude:** connect your own Claude and let it read your charts, draw, set alerts, change indicators and paper trade,
+  only in the account you allow ([how it works](web/README.md#connect-claude))
 - **Accounts:** sign in with a password or passkey, and keep lists, drawings and settings in sync on all devices
 
 ## Install

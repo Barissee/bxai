@@ -2321,6 +2321,11 @@ i.imp.Holiday { background: #787b86; }
 @media (min-width: 761px) and (hover: hover), (min-width: 761px) and (pointer: fine), (min-width: 761px) and (max-height: 499px) {
   .app.order-open { grid-template-columns: 52px minmax(0, 1fr) 300px var(--panel-w); grid-template-areas: "top top top top" "tools chart order panel" "tools trade order panel"; }
   .app.order-open.no-panel { grid-template-columns: 52px minmax(0, 1fr) 300px 0; }
+  /* Paper-Trading oder Watchlist zu: Der Chart füllt auch ihren Platz samt Abstand – sonst hört er unten und rechts früher auf als die Leisten daneben */
+  .app:has(> .trade-panel[hidden]) > .chart-grid { grid-row: 2 / -1; }
+  .app.no-panel:not(.order-open) > .chart-grid, .app.no-panel:not(.order-open) > .trade-panel,
+  html.tablet-drawer .app:not(.order-open) > .chart-grid, html.tablet-drawer .app:not(.order-open) > .trade-panel { grid-column: 2 / -1; }
+  .app.order-open.no-panel > .d-osheet, html.tablet-drawer .app.order-open > .d-osheet { grid-column: 3 / -1; }
   .d-osheet { grid-area: order; display: flex; flex-direction: column; min-height: 0; background: var(--bg); font-size: 13px; }
   .d-osheet[hidden] { display: none; }
   .d-osheet .os-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 12px; }
@@ -2842,6 +2847,16 @@ html.tablet-drawer .app:not(.no-panel) > .tab-scrim {
 .pk-list small { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 .pk-form { display: flex; flex-direction: column; gap: 12px; }
 .pk-dialog .actions { flex-wrap: wrap; }
+/* Mit Claude verbinden (js/connections.js) */
+.cl-dialog { max-width: 480px; outline: 0; }
+.cl-dialog h4 { margin: 8px 0 -4px; font-size: 13px; font-weight: 600; }
+.cl-dialog .pk-list b { font-weight: 600; overflow-wrap: anywhere; }
+.cl-dialog .pk-list li > small { flex: none; }
+.cl-all { align-self: flex-start; }
+.cl-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.5; }
+.cl-steps a { color: var(--accent); overflow-wrap: anywhere; }
+.cl-copy { display: flex; gap: 8px; margin-top: 6px; }
+.cl-copy input { flex: 1; min-width: 0; }
 
 /* ------------------------------------------------------------------ Options Flow: Squeeze-Ampel */
 .of-sq h3 { margin-bottom: 10px; }
