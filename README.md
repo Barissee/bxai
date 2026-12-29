@@ -35,6 +35,13 @@
 <sub>TradingView's figures come from its [pricing page](https://www.tradingview.com/pricing/), as of December 26, 2026.
 Not included in bxai: Pine Script, broker connections and the TradingView community.</sub>
 
+## Connect your own Claude
+
+![Claude marks support and resistance on a bxai chart, draws the trend line and sets a price alert](docs/claude.png)
+
+Ask in plain words, and Claude reads the chart, draws on it, sets alerts or changes indicators, only in the account you allow.
+[How to connect](web/README.md#connect-claude)
+
 ## What it looks like
 
 | Four charts at once | Paper trading with stop loss and take profit |
@@ -43,7 +50,7 @@ Not included in bxai: Pine Script, broker connections and the TradingView commun
 
 <p align="center"><img alt="bxai trading chart on a phone" src="docs/phone.png" width="260"></p>
 
-<sub>The pictures use made-up sample prices.</sub>
+<sub>All pictures use made-up sample prices. The conversation with Claude is an example.</sub>
 
 ## Features
 
